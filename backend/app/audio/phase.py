@@ -7,7 +7,7 @@ import numpy as np
 from scipy.signal import butter, sosfiltfilt, find_peaks
 
 
-def pulse_grid(path, start, seconds, period):
+def pulse_grid(path, start, seconds, period, *, alternate_bands=False):
     with wave.open(str(path), 'rb') as audio:
         rate = audio.getframerate()
         audio.setpos(round(start * rate))
@@ -15,7 +15,19 @@ def pulse_grid(path, start, seconds, period):
         samples = samples.reshape(-1, audio.getnchannels()).mean(axis=1) / 32768
     if len(samples) < rate * 2:
         raise ValueError('Insufficient audio to measure pulse alignment')
-    filtered = sosfiltfilt(butter(3, [70, 130], btype='bandpass', fs=rate, output='sos'), samples)
+    bands = ((70, 130), (38, 72), (135, 250)) if alternate_bands else ((70, 130),)
+    failure = None
+    for band in bands:
+        try:
+            return {**fit_pulse_grid(samples, rate, seconds, period, band), 'band_hz': list(band)}
+        except ValueError as exc:
+            if failure is None:
+                failure = exc
+    raise failure
+
+
+def fit_pulse_grid(samples, rate, seconds, period, band):
+    filtered = sosfiltfilt(butter(3, band, btype='bandpass', fs=rate, output='sos'), samples)
     hop = max(1, round(rate * .002))
     envelope = np.sqrt(np.mean(filtered[:len(filtered)//hop*hop].reshape(-1, hop)**2, axis=1))
     attacks = np.maximum(0, envelope - np.roll(envelope, 5))
@@ -63,15 +75,15 @@ def compare_grids(first, second, seconds):
     return {'incoming_delay_seconds': float(offset), 'drift_seconds': float(drift)}
 
 
-def check_overlap_windows(first_path, second_path, transition, overlap, bpm, window=16.0):
+def check_overlap_windows(first_path, second_path, transition, overlap, bpm, window=16.0, *, alternate_bands=False):
     """Reject local phase slips that an early whole-grid fit would miss."""
     checks = []
     for offset in np.arange(0, overlap, window):
         span = min(window, overlap-float(offset))
         if span < 8 * 60/bpm:
             continue
-        first = pulse_grid(first_path, transition+float(offset), span, 60/bpm)
-        second = pulse_grid(second_path, float(offset), span, 60/bpm)
+        first = pulse_grid(first_path, transition+float(offset), span, 60/bpm, alternate_bands=alternate_bands)
+        second = pulse_grid(second_path, float(offset), span, 60/bpm, alternate_bands=alternate_bands)
         comparison = compare_grids(first, second, span)
         if abs(comparison['incoming_delay_seconds']) > .015 or abs(comparison['drift_seconds']) > .025:
             raise ValueError(f'Beat mismatch in overlap window starting at {offset:.1f}s')

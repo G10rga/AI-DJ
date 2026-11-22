@@ -169,7 +169,7 @@ def normalize(source, output, settings):
     return stats
 
 
-def artifacts(plan, paths, sources, settings, work, directory, export=False, live=lambda: True):
+def artifacts(plan, paths, sources, settings, work, directory, export=False, live=lambda: True, draft=False):
     directory.mkdir(parents=True, exist_ok=True)
     result = []; previews = []
     def add(path, name):
@@ -199,9 +199,17 @@ def artifacts(plan, paths, sources, settings, work, directory, export=False, liv
             preview['tracks'].append({'name': name, 'segments': [{'start': s['start']+track['start']-start,
                 'end': s['end']+track['start']-start, 'curves': s['curves']} for s in segments(plan, index)]})
         previews.append(preview)
-    if not export:
+    if not (export or draft):
         return {'artifacts': result, 'previews': previews, 'encoded_timing': []}
     mixed = mix(plan, paths, settings, work, live)
+    if draft:
+        mp3 = directory/'draft.mp3'
+        run_audio([settings.ffmpeg, '-v', 'error', '-nostdin', '-y', '-i', str(mixed),
+                   '-c:a', 'libmp3lame', '-b:a', '192k', str(mp3)])
+        add(mp3, 'draft.mp3')
+        for scratch in ('input.f32', 'output.f32', 'mix.f32', 'mix.wav'):
+            (work/scratch).unlink(missing_ok=True)
+        return {'artifacts': result, 'previews': previews, 'encoded_timing': []}
     normalized = directory/'mix.wav'; stats = normalize(mixed, normalized, settings)
     mp3 = directory/'mix.mp3'
     run_audio([settings.ffmpeg, '-v', 'error', '-nostdin', '-y', '-i', str(normalized), '-c:a', 'libmp3lame', '-b:a', '320k', str(mp3)])

@@ -82,9 +82,15 @@ def execute(workflow, job, owner, progress):
     check()
     validated = audit['status'] == 'aligned'
     exporting = validated and payload['action'] in ('auto', 'export')
-    progress('Mixing and encoding full playlist' if exporting else 'Preparing editable previews', .82)
+    draft = not validated and payload['action'] == 'auto'
+    stage = 'Preparing editable previews'
+    if exporting:
+        stage = 'Mixing and encoding full playlist'
+    elif draft:
+        stage = 'Rendering full draft for timing review'
+    progress(stage, .82)
     directory = settings.data_root/'renders'/('playlist-'+job['id'])
-    rendered = artifacts(plan, paths, sources, settings, work, directory, export=exporting, live=live)
+    rendered = artifacts(plan, paths, sources, settings, work, directory, export=exporting, live=live, draft=draft)
     plan['geometry_id'] = plan.pop('id')
     plan['renderer_version'] = RENDERER
     plan['dsp_sha256'] = sha256(PROJECT_ROOT/'backend/app/web_assets/playlist-dsp.wasm')
@@ -98,5 +104,6 @@ def execute(workflow, job, owner, progress):
             'reason': None if validated else 'Available ranked candidates could not resolve rhythm evidence. Correct the beat grid before exporting.',
             'plan': plan, 'attempts': attempts, 'evidence': evidences, 'project_revision': project['revision'],
             'audio_url': base+'mix.mp3' if exporting else None,
+            'draft_audio_url': base+'draft.mp3' if draft else None,
             'wav_url': base+'mix.wav' if exporting else None,
             'listening_accepted': None}

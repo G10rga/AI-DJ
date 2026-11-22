@@ -6,12 +6,20 @@ import math
 from bisect import bisect_right
 import numpy as np
 
-VERSION = 'playlist-plan-1'
-WEIGHT_VERSION = 'playlist-costs-development-1'
-WEIGHTS = dict(vocal_collision=.24, vocal_truncation=.20, structure=.10,
-               harmony=.08, bass=.08, energy=.08, stretch=.08, omitted=.14)
+VERSION = 'playlist-plan-6'
+WEIGHT_VERSION = 'playlist-costs-development-5'
+WEIGHTS = dict(vocal_collision=.20, vocal_truncation=.18, structure=.06,
+               harmony=.07, bass=.07, energy=.16, rhythm=.08, stretch=.07, omitted=.11)
 BARS = (2, 4, 8, 16, 32)
-PRESETS = ('blend', 'bass-swap', 'filter')
+GAIN_CURVES = {
+    'early-entry': ([[0, 1], [.25, .85], [.55, .40], [1, 0]],
+                    [[0, 0], [.25, .60], [.55, .90], [1, 1]]),
+    'late-entry': ([[0, 1], [.45, .95], [.75, .55], [1, 0]],
+                   [[0, 0], [.45, .15], [.75, .75], [1, 1]]),
+    'phrase-handoff': ([[0, 1], [.33, 1], [.67, .15], [1, 0]],
+                       [[0, 0], [.33, .12], [.67, .95], [1, 1]]),
+}
+PRESETS = ('blend', 'bass-swap', 'filter', *GAIN_CURVES, 'long-eq-blend', 'drop-swap')
 
 
 def digest(value):
@@ -22,7 +30,7 @@ def curve(points, position):
     return float(np.interp(position, [p[0] for p in points], [p[1] for p in points]))
 
 
-def automation(preset):
+def automation(preset, handoff=.5, ramp=.05):
     result = {}
     for side in ('a', 'b'):
         incoming = side == 'b'
@@ -30,9 +38,20 @@ def automation(preset):
                         'low': [[0, 0], [1, 0]], 'mid': [[0, 0], [1, 0]],
                         'high': [[0, 0], [1, 0]], 'hp': [[0, 20], [1, 20]],
                         'lp': [[0, 20000], [1, 20000]]}
-        if preset == 'bass-swap':
-            result[side]['low'] = ([[0, -24], [.45, -24], [.55, 0], [1, 0]] if incoming
-                                   else [[0, 0], [.45, 0], [.55, -24], [1, -24]])
+        if preset in GAIN_CURVES:
+            result[side]['gain'] = deepcopy(GAIN_CURVES[preset][1 if incoming else 0])
+        if preset in ('bass-swap', 'drop-swap'):
+            start, end = handoff-ramp, handoff+ramp
+            result[side]['low'] = ([[0, -24], [start, -24], [end, 0], [1, 0]] if incoming
+                                   else [[0, 0], [start, 0], [end, -24], [1, -24]])
+            if preset == 'drop-swap':
+                result[side]['gain'] = ([[0, 0], [start, .1], [end, 1], [1, 1]] if incoming
+                                        else [[0, 1], [start, 1], [end, .15], [1, 0]])
+        if preset == 'long-eq-blend':
+            for band, cut, start, end in (('high', -10, .15, .55), ('mid', -9, .30, .75),
+                                          ('low', -18, .48, .85)):
+                result[side][band] = ([[0, cut], [start, cut], [end, 0], [1, 0]] if incoming
+                                      else [[0, 0], [start, 0], [end, cut], [1, cut]])
         if preset == 'filter':
             result[side]['hp' if not incoming else 'lp'] = ([[0, 20], [1, 1500]] if not incoming
                                                           else [[0, 800], [1, 20000]])
@@ -156,6 +175,102 @@ def trajectory(a, b):
     return np.r_[0., np.cumsum(durations)]
 
 
+def energy_profile(rows, starts, times, key='rms'):
+    """Read measured beat RMS, leaving gaps and unavailable data unknown."""
+    levels = []
+    for time in times:
+        index = bisect_right(starts, time)-1
+        row = rows[index] if index >= 0 else {}
+        levels.append(row.get(key, np.nan) if time < row.get('end', 0) else np.nan)
+    return np.asarray(levels)
+
+
+def cue_levels(track, starts, cue, offsets):
+    beats = track['beats']
+    right = bisect_right(beats, cue)
+    neighbors = range(max(0, right-1), min(len(beats), right+1))
+    anchor = min(neighbors, key=lambda index: abs(beats[index]-cue))
+    shift = cue-beats[anchor]
+    times = []
+    for offset in offsets:
+        index = anchor + math.floor(offset)
+        if 0 <= index < len(beats)-1:
+            times.append((beats[index]+beats[index+1])/2 + shift)
+        else:
+            times.append(float('-inf'))
+    return energy_profile(track['features'], starts, times)
+
+
+def bar_energy(track, starts, cue, bars):
+    offsets = np.arange(bars[0]*4, bars[1]*4)+.5
+    measured = cue_levels(track, starts, cue, offsets).reshape(-1, 4)
+    return [float(np.median(bar)) if np.isfinite(bar).all() else None for bar in measured]
+
+
+def outgoing_dip(track, starts, cue):
+    previous, last, opening, following = bar_energy(track, starts, cue, (-2, 2))
+    if None in (previous, last, opening, following):
+        return 0.
+    baseline = min(previous, last)
+    return float(np.clip((baseline - max(opening, following))/max(baseline, 1e-6), 0, 1))
+
+
+def incoming_readiness(track, starts, cue):
+    levels = bar_energy(track, starts, cue, (0, 4))
+    opening, following = levels[:2]
+    if opening is None or following is None:
+        return 0.
+    peak = max(level for level in levels if level is not None)
+    if peak <= 1e-6:
+        return 0.
+    return min(1., (.35*opening + .65*following)/peak)
+
+
+def energy_handoff(a, b, c, lookup, x, ta, tb, ga, gb):
+    before = cue_levels(a, lookup[0]['features'], c['a_cue'], np.arange(-4, 0)+.5)
+    after = cue_levels(b, lookup[1]['features'], c['b_end'], np.arange(4)+.5)
+    before = before[np.isfinite(before)]
+    after = after[np.isfinite(after)]
+    if not len(before) or not len(after):
+        return 0.
+    outgoing, incoming = np.median(before), np.median(after)
+    scale = max(outgoing, incoming, 1e-6)
+    ea = energy_profile(a['features'], lookup[0]['features'], ta)
+    eb = energy_profile(b['features'], lookup[1]['features'], tb)
+    valid = np.isfinite(ea) & np.isfinite(eb)
+    level_change = abs(outgoing-incoming)/scale
+    if not np.any(valid):
+        return float(level_change)
+    # Approximate the combined RMS of two independent sources after their faders.
+    mixed = np.hypot(ea[valid]*ga[valid], eb[valid]*gb[valid])
+    target = (1-x[valid])*outgoing + x[valid]*incoming
+    continuity = np.mean(np.abs(mixed-target))/scale
+    dip = outgoing_dip(a, lookup[0]['features'], c['a_cue'])
+    readiness = incoming_readiness(b, lookup[1]['features'], c['b_cue'])
+    # An outgoing dip is useful only when the incoming phrase is ready.
+    return float(.20*level_change + .45*continuity + .25*(1-dip*readiness) + .10*(1-readiness))
+
+
+def recipe_variants(presets, output, edit):
+    if edit.get('automation') is not None:
+        yield presets[0], None, deepcopy(edit['automation'])
+        return
+    bars = (len(output)-1)//4
+    for preset in presets:
+        if 'preset' not in edit and ((preset == 'long-eq-blend' and bars < 8)
+                                     or (preset == 'drop-swap' and bars > 4)):
+            continue
+        if preset not in ('bass-swap', 'drop-swap'):
+            yield preset, None, automation(preset)
+            continue
+        middle = bars//2
+        for bar in range(max(1, middle-1), min(bars-1, middle+1)+1):
+            beat = bar*4
+            phase = float(output[beat]/output[-1])
+            ramp = float(min(output[beat]-output[beat-1], output[beat+1]-output[beat])/output[-1]/2)
+            yield preset, beat, automation(preset, phase, ramp)
+
+
 def candidates(a, b, edit=None, *, expand=False):
     edit = edit or {}; options = []
     ab, bb = np.array(a['beats']), np.array(b['beats'])
@@ -173,11 +288,17 @@ def candidates(a, b, edit=None, *, expand=False):
             # Exact user cue with a local grid translated to it, validated independently later.
             return [(int(np.argmin(abs(beats-manual))), float(manual))]
         indices = sorted(set(int(np.argmin(abs(beats-d))) for d in e['downbeats'] if lo <= d <= hi))
-        # Bound the search while preserving the endpoints and structural neighborhoods.
         if len(indices) > 18:
-            indices = [indices[i] for i in np.linspace(0, len(indices)-1, 18).astype(int)]
+            sampled = {indices[i] for i in np.linspace(0, len(indices)-1, 12).astype(int)}
+            side = 0 if e is a else 1
+            rank = outgoing_dip if side == 0 else incoming_readiness
+            feature_starts = lookup[side]['features']
+            sampled.update(sorted(set(indices)-sampled,
+                                  key=lambda i: (-rank(e, feature_starts, beats[i]), i))[:6])
+            indices = sorted(sampled)
         return [(i, float(beats[i])) for i in indices]
     lookup = [{key: [row['start'] for row in e[key]] for key in ('features', 'vocals')} for e in (a, b)]
+    presets = [edit.get('preset', 'blend')] if 'automation' in edit or 'preset' in edit else PRESETS
     for expanded in ((True,) if expand else (False, True)):
         ast = starts(a, ab, a['duration']*(.6 if expanded else .75), a['duration'], edit.get('a_cue'))
         bst = starts(b, bb, 0, b['duration']*(.4 if expanded else .2), edit.get('b_cue'))
@@ -194,13 +315,15 @@ def candidates(a, b, edit=None, *, expand=False):
                     ba = bb[ib:ib+n+1] - bb[ib] + bcue
                     if ba[-1] > b['duration']: continue
                     output = trajectory(aa, ba)
-                    for preset in ([edit['preset']] if 'preset' in edit else PRESETS):
-                        auto = deepcopy(edit.get('automation') or automation(preset))
+                    for preset, handoff_beat, auto in recipe_variants(presets, output, edit):
                         ending = edit.get('vocal_ending', a.get('vocal_ending'))
                         if ending is not None:
                             if ending >= aa[-1] - 2: continue
                             hold = max(0., float(np.interp(ending, aa, output) / output[-1]))
-                            if hold > 0:
+                            if preset == 'drop-swap' and handoff_beat is not None:
+                                if hold > auto['a']['gain'][1][0]:
+                                    continue
+                            elif hold > 0:
                                 gain = auto['a']['gain']
                                 auto['a']['gain'] = [[0, 1], [hold, 1], *[
                                     [hold+(1-hold)*x, y] for x, y in gain[1:-1]
@@ -209,6 +332,8 @@ def candidates(a, b, edit=None, *, expand=False):
                                   'a_end': float(aa[-1]), 'b_end': float(ba[-1]),
                                   'a_beats': aa.tolist(), 'b_beats': ba.tolist(), 'output_beats': output.tolist(),
                                   'duration': float(output[-1]), 'automation': auto, 'expanded': expanded}
+                        if handoff_beat is not None:
+                            choice['handoff_beat'] = handoff_beat
                         choice['scores'] = costs(a, b, choice, lookup)
                         choice['cost'] = sum(choice['scores'][k]*v for k, v in WEIGHTS.items())
                         ratios = np.r_[np.diff(output)/np.diff(aa), np.diff(output)/np.diff(ba)]
@@ -217,6 +342,38 @@ def candidates(a, b, edit=None, *, expand=False):
                         choice['id'] = digest(choice)[:24]; options.append(choice)
         if options: break
     return sorted(options, key=lambda c: (c['cost'], c['id']))
+
+
+def rhythm_cost(a, b, candidate, lookup):
+    a_beats, b_beats, output = (np.asarray(candidate[key])
+                               for key in ('a_beats', 'b_beats', 'output_beats'))
+    phase = (output[:-1]+output[1:])/(2*output[-1])
+    gains = [np.interp(phase, *np.asarray(candidate['automation'][side]['gain']).T)
+             for side in ('a', 'b')]
+    shared = np.minimum(*gains)
+    if not np.any(shared):
+        return .3
+    ratios = np.diff(a_beats)/np.diff(b_beats)
+    # Global tempo difference has its own cost. Here we measure local drift
+    # around that ratio, together with the bass accents on matching beats.
+    drift = np.clip(abs(np.log(ratios/np.median(ratios)))/np.log(1.12), 0, 1)
+    timing = np.average(drift, weights=shared)
+    accents = [
+        energy_profile(track['features'], index['features'], (beats[:-1]+beats[1:])/2, 'bass_rms')
+        for track, index, beats in ((a, lookup[0], a_beats), (b, lookup[1], b_beats))
+    ]
+    valid = np.isfinite(accents).all(axis=0) & (shared > 0)
+    if np.count_nonzero(valid) < 4:
+        return float(.3 + .4*timing)
+    accents = np.asarray(accents)[:, valid]
+    scale = np.percentile(accents, 75, axis=1)
+    if np.any(scale <= 1e-6):
+        return float(.3 + .4*timing)
+    relative = np.clip(accents / scale[:, None], 0, 2)
+    if np.any(np.ptp(relative, axis=1) < .05):
+        return float(.3 + .4*timing)
+    mismatch = np.average(abs(relative[0]-relative[1])/2, weights=shared[valid])
+    return float(.4*timing + .6*mismatch)
 
 
 def costs(a, b, c, lookup=None):
@@ -240,17 +397,27 @@ def costs(a, b, c, lookup=None):
     fa, fb = row_at(0, 'features', c['a_cue']), row_at(1, 'features', c['b_cue'])
     ca, cb = np.array(fa.get('chroma', [0]*12)), np.array(fb.get('chroma', [0]*12))
     harmony = 1 - float(np.dot(ca, cb) / max(np.linalg.norm(ca)*np.linalg.norm(cb), 1e-8))
-    ea, eb = fa.get('rms', .1), fb.get('rms', .1)
     bass_a, bass_b = fa.get('bass_rms', .05), fb.get('bass_rms', .05)
     bass = np.mean(np.maximum(0., ga*bass_a*10**(values('a', 'low')/20) +
                       gb*bass_b*10**(values('b', 'low')/20) - max(bass_a, bass_b)) /
                      max(bass_a, bass_b, 1e-6))
+    if 'handoff_beat' in c:
+        beat = c['handoff_beat']
+        a_grid, b_grid = c['a_beats'], c['b_beats']
+        a_mid = (a_grid[beat-1]+a_grid[beat])/2
+        b_mid = (b_grid[beat]+b_grid[beat+1])/2
+        outgoing = row_at(0, 'features', a_mid).get('bass_rms')
+        incoming = row_at(1, 'features', b_mid).get('bass_rms')
+        if outgoing is not None and incoming is not None:
+            level_jump = abs(outgoing-incoming)/max(outgoing, incoming, 1e-6)
+            bass = .5*bass + .5*level_jump
     boundaries = [r.get('time', r.get('start', 0)) for r in a['sections']]
     structural = min([abs(c['a_cue']-t)/16 for t in boundaries] or [1])
     return {k: float(np.clip(v, 0, 1)) for k, v in dict(
         vocal_collision=np.mean(np.minimum(va*ga, vb*gb)),
         vocal_truncation=np.sum(va[1:]*np.maximum(0, -np.diff(ga))), structure=structural,
-        harmony=harmony, bass=bass, energy=abs(ea-eb)/max(ea, eb, 1e-6),
+        harmony=harmony, bass=bass, energy=energy_handoff(a, b, c, lookup, x, ta, tb, ga, gb),
+        rhythm=rhythm_cost(a, b, c, lookup),
         stretch=abs(math.log(a['bpm']/b['bpm']))/math.log(2),
         omitted=((a['duration']-c['a_end'])/a['duration']+c['b_cue']/b['duration'])/2).items()}
 
@@ -258,29 +425,60 @@ def costs(a, b, c, lookup=None):
 def joint_plan(evidences, edits=None, excluded=None, pools=None, diagnostic=None):
     edits = edits or {}; excluded = excluded or {}; diagnostic = diagnostic or {}
     pools = pools if pools is not None else {}
-    beam = [(0., [])]
-    for i, (a, b) in enumerate(zip(evidences, evidences[1:])):
-        key = (i, bool(excluded.get(i)))
+    pairs = list(zip(evidences, evidences[1:]))
+
+    def options(i, expand):
+        key = (i, expand)
         if key not in pools:
-            pools[key] = candidates(a, b, edits.get(str(i)), expand=key[1])
-        pool = pools[key]
-        if i in diagnostic:
-            pool = [c for c in pool if c['geometry_id'] == diagnostic[i]]
-        next_beam = []
-        for cost, path in beam:
-            compatible = [c for c in pool if (i in diagnostic or c['geometry_id'] not in excluded.get(i, [])) and
-                          (not path or c['a_cue'] >= path[-1]['b_end'] + .01)]
-            for c in compatible[:24]: next_beam.append((cost+c['cost'], path+[c]))
-        if not next_beam and not key[1]:
-            expanded = candidates(a, b, edits.get(str(i)), expand=True)
-            pools[key] = expanded
-            for cost, path in beam:
-                compatible = [c for c in expanded if not path or c['a_cue'] >= path[-1]['b_end'] + .01]
-                next_beam.extend((cost+c['cost'], path+[c]) for c in compatible[:24])
-        if not next_beam:
-            raise ValueError(f'Transition {i+1} needs grid/cue correction; no continuous beatmatched placement')
-        beam = sorted(next_beam, key=lambda item: item[0])[:24]
-    joins = deepcopy(beam[0][1])
+            pools[key] = candidates(*pairs[i], edits.get(str(i)), expand=expand)
+        return pools[key]
+
+    def solve(allow_expansion):
+        # A candidate's future compatibility depends only on its incoming
+        # source end. Sweep compatible predecessors in time order so a cheap
+        # handoff cannot hide the only continuous path further down the list.
+        states = [((0, 0.), (), -math.inf)]
+        for i in range(len(pairs)):
+            pool = options(i, False)
+            if allow_expansion or i in diagnostic:
+                pool = [*pool, *options(i, True)]
+            geometries = {}
+            for candidate in pool:
+                geometry = candidate['geometry_id']
+                if i in diagnostic:
+                    if geometry != diagnostic[i]:
+                        continue
+                elif geometry in excluded.get(i, ()):
+                    continue
+                score = (candidate['expanded'], candidate['cost'], candidate['id'])
+                prior = geometries.get(geometry)
+                if prior is None or score < (prior['expanded'], prior['cost'], prior['id']):
+                    geometries[geometry] = candidate
+            states.sort(key=lambda state: state[2])
+            next_states = []
+            best = None
+            preceding = 0
+            for candidate in sorted(geometries.values(), key=lambda c: (c['a_cue'], c['id'])):
+                while preceding < len(states) and states[preceding][2]+.01 <= candidate['a_cue']:
+                    state = states[preceding]
+                    if best is None or state[0] < best[0]:
+                        best = state
+                    preceding += 1
+                if best is not None:
+                    (expanded, cost), path, _ = best
+                    next_states.append(((expanded+candidate['expanded'], cost+candidate['cost']),
+                                        (*path, candidate), candidate['b_end']))
+            if not next_states:
+                return None, i
+            states = next_states
+        return min(states, key=lambda state: state[0])[1], None
+
+    joins, failure = solve(False)
+    if joins is None:
+        joins, failure = solve(True)
+    if joins is None:
+        raise ValueError(f'Transition {failure+1} needs grid/cue correction; no continuous beatmatched placement')
+    joins = deepcopy(list(joins))
     tracks = []; cursor = 0.
     for i, e in enumerate(evidences):
         previous = joins[i-1] if i else None

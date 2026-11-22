@@ -135,11 +135,15 @@ function show() {
   if(!tracks.length) $('tracks').append(node('li','Choose songs from your library or upload local audio.', 'meta'));
   $('export-note').textContent = result ? (result.project_revision===project.revision?'Ready to play and download.':'Playing a previous export. Mix and render the current revision to replace it.') :
     'The full set can be rendered once all transition timing checks pass.';
-  const audio=$('full-audio'); audio.hidden=!result?.audio_url;
-  if (result?.audio_url && audio.getAttribute('src')!==result.audio_url) audio.src=result.audio_url;
-  if (!result?.audio_url && audio.hasAttribute('src')) { audio.removeAttribute('src');audio.load(); }
+  const draft = result?.project_revision === project?.revision ? null : project?.jobs.find(j =>
+    j.result?.project_revision === project.revision && j.result.draft_audio_url)?.result.draft_audio_url;
+  if (draft) $('export-note').textContent = 'Full draft ready to play. Review transition timing to enable MP3 and WAV export.';
+  const audioUrl = draft || result?.audio_url;
+  const audio=$('full-audio'); audio.hidden=!audioUrl;
+  if (audioUrl && audio.getAttribute('src')!==audioUrl) audio.src=audioUrl;
+  if (!audioUrl && audio.hasAttribute('src')) { audio.removeAttribute('src');audio.load(); }
   $('downloads').replaceChildren(...(result?.audio_url?[['MP3',result.audio_url],['WAV',result.wav_url]].map(([name,url])=>{
-    const a=node('a','Download '+name);a.href=url+'?download=true';return a;
+    const a=node('a',draft?'Download previous '+name:'Download '+name);a.href=url+'?download=true';return a;
   }):[]));
   showEditor();
 }
@@ -249,7 +253,13 @@ function gridFields() {
   if(audio.getAttribute('src')!==source)audio.setAttribute('src',source);
 }
 function editStatus() {
-  $('edit-note').textContent=draft?.dirty?'Unsaved changes. Save and prepare to use them in the set.':'';
+  const pending=!!draft?.recipePending;
+  $('curve').inert=$('points').inert=pending;
+  $('add-point').disabled=pending;
+  const note=pending
+    ? 'Save and prepare to hear the new preset. The curves show the previous preview.'
+    : 'Unsaved changes. Save and prepare to use them in the set.';
+  $('edit-note').textContent=draft?.dirty?note:'';
 }
 async function edit(action,payload) {
   const revision=project.revision;
@@ -428,13 +438,26 @@ for(const id of ['bars','vocal'])$(id).oninput=()=>{if(draft)draft.dirty=true;ed
 $('preset').oninput=()=>{
   if(!draft)return;
   const a=blank('a'), b=blank('b'), preset=$('preset').value;
-  if(preset==='bass-swap') {
-    a.low=[[0,0],[.45,0],[.55,-24],[1,-24]];
-    b.low=[[0,-24],[.45,-24],[.55,0],[1,0]];
+  draft.recipePending=['bass-swap','long-eq-blend','drop-swap'].includes(preset);
+  if(draft.recipePending) {
+    draft.automationEdited=false;draft.dirty=true;editStatus();
+    return;
   }
   if(preset==='filter') {
     a.hp=[[0,20],[1,1500]];
     b.lp=[[0,800],[1,20000]];
+  }
+  if(preset==='early-entry') {
+    a.gain=[[0,1],[.25,.85],[.55,.40],[1,0]];
+    b.gain=[[0,0],[.25,.60],[.55,.90],[1,1]];
+  }
+  if(preset==='late-entry') {
+    a.gain=[[0,1],[.45,.95],[.75,.55],[1,0]];
+    b.gain=[[0,0],[.45,.15],[.75,.75],[1,1]];
+  }
+  if(preset==='phrase-handoff') {
+    a.gain=[[0,1],[.33,1],[.67,.15],[1,0]];
+    b.gain=[[0,0],[.33,.12],[.67,.95],[1,1]];
   }
   draft.automation={a,b};draft.dirty=draft.automationEdited=true;showPoints();liveCurves();
 };

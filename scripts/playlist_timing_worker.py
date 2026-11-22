@@ -7,7 +7,7 @@ import soundfile as sf
 import torch
 from beat_this.inference import Audio2Beats
 from backend.app.audio.timing_input import canonical_timing_input
-from backend.app.playlist.validation import compare_markers
+from backend.app.playlist.validation import compare_markers, map_source_markers
 from backend.app.audio.probe import run_audio
 from scripts.setup_timeline import sha256
 
@@ -39,7 +39,11 @@ def main():
             lo = max(0, join['start']-track['start']-24)
             hi = min(track['duration'], join['start']+join['duration']-track['start']+24)
             observed = detect(prepared, lo, hi)
-            source_lo, source_hi = np.interp([lo, hi], mapping[:, 1], mapping[:, 0])
+            cue_in, cue_out = join[side+'_beats'][0], join[side+'_beats'][-1]
+            # Re-detect with context from the source recording. Prepared decks
+            # necessarily begin or end at a mix cue, which removes context
+            # the model can use to tell a true downbeat from a half-bar.
+            source_lo, source_hi = max(0, cue_in-24), cue_out+24
             original = args.output.parent/f'original-{j}-{side}.wav'
             run_audio([request['ffmpeg'], '-v', 'error', '-nostdin', '-y', '-ss', str(source_lo),
                 '-t', str(source_hi-source_lo), '-i', request['sources'][index]['path'], '-ac', '2', '-ar', '44100',
@@ -48,7 +52,7 @@ def main():
             for kind, stride in (('beats', 1), ('downbeats', 4)):
                 expected = np.array(join['output_beats'][::stride])+join['start']-track['start']
                 # Source detector results are transformed by the complete piecewise map.
-                mapped = np.interp(np.array(original_markers[kind])+source_lo, mapping[:, 0], mapping[:, 1])
+                mapped = map_source_markers(np.array(original_markers[kind])+source_lo, mapping)
                 for label, markers in (('original', mapped), ('prepared', observed[kind])):
                     audit = compare_markers(expected, markers, downbeats=kind=='downbeats',
                                             human_phase=track.get('grid_confirmed', False),

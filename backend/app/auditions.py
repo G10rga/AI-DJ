@@ -107,9 +107,28 @@ def validate_candidate(candidate, sources, settings, storage):
         else:
             prepared = prepare(plan, paths, work, settings, 'proposed')
             start, span = plan.excerpts[0].output_duration-overlap, overlap
-        first = pulse_grid(prepared[0], start, min(30, span), 60/bpm)
-        second = pulse_grid(prepared[1], 0, min(30, span), 60/bpm)
+        first = pulse_grid(prepared[0], start, min(30, span), 60/bpm, alternate_bands=True)
+        second = pulse_grid(prepared[1], 0, min(30, span), 60/bpm, alternate_bands=True)
         comparison = compare_grids(first, second, span)
+        tempo_correction = None
+        if not cut and abs(comparison['drift_seconds']) > .025:
+            # Correct the measured clock while holding each musical anchor in place.
+            # Excerpt duration and the output overlap must remain identical.
+            corrected = []
+            for cue, grid, anchor in zip(plan.excerpts, (first, second), candidate['anchors_seconds']):
+                ratio = grid['period_seconds']*bpm/60
+                source_bpm = cue.source_bpm/ratio
+                tempo_ratio(source_bpm, cue.target_bpm)
+                corrected.append(replace(cue, source_bpm=source_bpm,
+                                         source_in=anchor+(cue.source_in-anchor)*ratio,
+                                         source_out=anchor+(cue.source_out-anchor)*ratio))
+            plan = replace(plan, excerpts=tuple(corrected))
+            plan.validate()
+            prepared = prepare(plan, paths, work, settings, 'tempo-corrected')
+            first = pulse_grid(prepared[0], start, min(30, span), 60/bpm, alternate_bands=True)
+            second = pulse_grid(prepared[1], 0, min(30, span), 60/bpm, alternate_bands=True)
+            comparison = compare_grids(first, second, span)
+            tempo_correction = [cue.source_bpm for cue in corrected]
         if abs(comparison['drift_seconds']) > .025:
             raise ValueError('Candidate beats drift by more than 25ms')
         correction = -comparison['incoming_delay_seconds']*plan.excerpts[1].target_bpm/plan.excerpts[1].source_bpm
@@ -129,7 +148,7 @@ def validate_candidate(candidate, sources, settings, storage):
             prepared[1] = output
         else:
             correction = 0.
-        checks = check_overlap_windows(prepared[0], prepared[1], start, span, bpm)
+        checks = check_overlap_windows(prepared[0], prepared[1], start, span, bpm, alternate_bands=True)
         if not checks:
             raise ValueError('Insufficient audio for an independent pulse check')
         applied.validate()
@@ -139,6 +158,7 @@ def validate_candidate(candidate, sources, settings, storage):
     return {'version': VERSION, 'candidate_id': candidate['id'], 'status': 'validated',
             'applied_plan': json.loads(applied.to_json()), 'incoming_source_correction_seconds': correction,
             'pulse_checks': checks, 'source_levels_rms': levels,
+            'corrected_source_bpms': tempo_correction,
             'handoff_seconds': candidate['handoff_seconds'], 'duration_seconds': candidate['duration_seconds']}
 
 
@@ -198,9 +218,9 @@ def render_candidate(candidate, validation, sources, settings, storage, *, separ
                 pcm = work/f'instrument-pulse-{i}.wav'
                 run_audio([settings.ffmpeg, '-v', 'error', '-nostdin', '-i', stem['instrumental'], '-c:a', 'pcm_s16le', str(pcm)])
                 instruments.append(pcm)
-            instrumental_checks = check_overlap_windows(*instruments, start, overlap, bpm)
+            instrumental_checks = check_overlap_windows(*instruments, start, overlap, bpm, alternate_bands=True)
             schedule,mode=blend_schedule(plan,candidate)
-            phase = pulse_grid(instruments[0], start, min(30, overlap), 60/bpm)['phase_seconds']
+            phase = pulse_grid(instruments[0], start, min(30, overlap), 60/bpm, alternate_bands=True)['phase_seconds']
             graph, recipe = stem_pair_graph(gains, first, second, overlap, bpm, phase, schedule, mode)
             recipe['instrumental_checks'] = instrumental_checks
             inputs = [stems[0]['instrumental'], stems[1]['instrumental'], stems[0]['vocals'], stems[1]['vocals']]
@@ -263,25 +283,34 @@ def evaluate_pair(batch, sources, settings, storage, *, audition_count=2, separa
         valid.append((candidate, validation))
     valid.sort(key=lambda pair: (-pair[0]['context_score'], pair[0]['id']))
     if rank:valid=rank(valid)
-    reports, attempted = [], set()
-    # Prefer distinct recipes; further cue alternatives remain available if one render fails.
-    order = []
+    reports, rendered_placements, rendered_hashes = [], set(), set()
+    # Try each recipe, then alternate cue placements within each recipe.
+    recipes = {}
     for pair in valid:
-        if pair[0]['recipe'] not in {p[0]['recipe'] for p in order}:
-            order.append(pair)
-    order += [pair for pair in valid if pair not in order]
+        recipes.setdefault(pair[0]['recipe'], []).append(pair)
+    order = [group[index] for index in range(max(map(len, recipes.values()), default=0))
+             for group in recipes.values() if index < len(group)]
     for candidate, validation in order:
         if live and not live():raise ValueError('Comparison cancelled or worker lease lost')
         if len(reports) >= audition_count:
             break
-        if candidate['recipe'] in attempted and len({p[0]['recipe'] for p in valid}) >= audition_count:
+        applied = MixPlan.from_json(json.dumps(validation['applied_plan']))
+        placement = (candidate['recipe'], tuple(
+            (round(cue.source_in, 2), round(cue.source_out, 2), round(cue.target_bpm, 3))
+            for cue in applied.excerpts
+        ))
+        if placement in rendered_placements:
             continue
         try:
             if progress:progress(f'Rendering alternative {len(reports)+1} of {audition_count}; separating vocals and checking audio',.52+.16*len(reports))
             report = render_candidate(candidate, validation, sources, settings, storage, separate=separate)
             store.event(candidate['id'], 'audition', report)
+            audio_hash = sha256_file(Path(report['output']))
+            if audio_hash in rendered_hashes:
+                raise ValueError('Candidate rendered the same audio as the first alternative')
             reports.append(report)
-            attempted.add(candidate['recipe'])
+            rendered_placements.add(placement)
+            rendered_hashes.add(audio_hash)
         except (ValueError, RuntimeError, OSError, subprocess.SubprocessError) as exc:
             payload = {'reason': str(exc), 'stage': 'render'}
             store.event(candidate['id'], 'rejected', payload)
@@ -290,6 +319,8 @@ def evaluate_pair(batch, sources, settings, storage, *, audition_count=2, separa
         if live and not live():raise ValueError('Comparison cancelled or worker lease lost')
         if progress:progress('Matching playback loudness',.9)
         reports = match_auditions(reports, settings, storage)
+        if len({report['audio_sha256'] for report in reports}) != len(reports):
+            raise ValueError('Level-matched alternatives contain identical audio')
     except (ValueError, RuntimeError, OSError, subprocess.SubprocessError) as exc:
         rejected.extend({'candidate_id': r['candidate_id'], 'stage': 'loudness', 'reason': str(exc),
                          'unmatched_output': r['output']} for r in reports)

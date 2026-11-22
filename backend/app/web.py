@@ -95,7 +95,8 @@ def create_app(settings=None):
             identities=[r[0] for r in c.execute("SELECT id FROM workflow_jobs WHERE kind='pair_audition' ORDER BY rowid DESC LIMIT 30")]
         jobs=[workflow.job(identity) for identity in identities]
         for job in jobs:
-            if job['payload'].get('pipeline')=='improved-transitions-1':
+            if (job['payload'].get('pipeline') in ('improved-transitions-1','playlist-comparison-1')
+                    or (job['result'] or {}).get('method')=='unmatched_volume_fallback'):
                 from .transition_review import listening_state
                 job['review']=listening_state(workflow,job['id'])
             else: job['review']=prefs.review_state(job['id'])
@@ -107,6 +108,9 @@ def create_app(settings=None):
         from .pair_comparisons import enqueue_pair
         try:
             payload=await workflow_payload(request)
+            if 'playlist_job_id' in payload:
+                from .playlist.comparison import enqueue
+                return enqueue(workflow,payload['playlist_job_id'],payload.get('recipe'))
             return enqueue_pair(workflow,payload.get('track_ids'),payload.get('use_preferences',False),payload.get('pipeline'))
         except (ValueError,TypeError,KeyError) as exc:raise HTTPException(422,str(exc))
 
