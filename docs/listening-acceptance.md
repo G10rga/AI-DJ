@@ -116,7 +116,8 @@ still need source review, and no five-song audio has been published.
 
 The corrected short-edit comparison `04ac4633517e49d1a12fbe17aa146648`
 from review revision 9 is ready in Compare. A is protected vocal and B is
-plain crossfade. Both measure -19.99 LUFS. A vote is pending. Both audio slots
+plain crossfade. Both measure -19.99 LUFS. The latest saved vote is B
+(plain crossfade), revision 1, with a blank note. Both audio slots
 in each completed comparison support range playback in the local app. The
 latest short-edit preview `c991410be706473a99bfc02ee96e00a3` from revision 11
 also supports range playback.
@@ -180,3 +181,12 @@ definitions, retained-artifact integrity, both-recipe/level eligibility, changed
 audio rejection, and absence of fabricated votes/default promotion. Python
 compilation and `git diff --check` passed. These checks do not constitute musical
 acceptance.
+
+### Armand to Gaskin playlist follow-up
+
+The owner rejected the cue-guided Playlist Studio render `e1ed461f034a4358b04c32c592da8d02`
+(project `9a829c0f58574ad8a33b45f8b73b5073`) as "bad". The main swap used the
+outgoing downbeat at about 121 seconds and an incoming downbeat near 129 seconds.
+Beat, bar and encoding checks passed. This is a rejection of the exact render,
+with no specific reason supplied. The case still needs a matched comparison and
+a listening verdict on the improved pipeline.

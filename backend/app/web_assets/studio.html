@@ -1,0 +1,83 @@
+﻿<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>V2 Learning Studio · AI DJ</title>
+<link rel="stylesheet" href="/assets/playlist.css">
+<link rel="stylesheet" href="/assets/studio.css">
+<script type="module" src="/assets/studio.mjs"></script>
+</head>
+<body>
+<header class="chrome"><a class="brand" href="/">AI DJ</a><nav aria-label="Workspace"><a href="/playlist">Playlist</a><a aria-current="page" href="/studio">V2 Learning Studio</a><a href="/references">Reference reviews</a><a href="/learning">Model history</a></nav></header>
+<main>
+<aside>
+<h2>New comparison</h2>
+<label>Outgoing song<select id="from"></select></label>
+<label>Incoming song<select id="to"></select></label>
+<label>Compare against standard V2<select id="mode"><option value="techniques">Another DJ technique</option><option value="reference">Reference model</option><option value="personal">Personal model</option></select></label>
+<label id="version" hidden>Training snapshot<select id="models"></select></label>
+<button class="primary" id="generate">Generate A/B</button>
+<p>Four-stem rendering can take several minutes. You can leave and return.</p>
+<label class="button upload">Add local songs<input id="files" type="file" multiple accept="audio/*"></label>
+<h2>Sessions</h2><div id="history"></div>
+</aside>
+<section class="workspace">
+<div class="row spread"><h1>V2 Learning Studio</h1><span id="summary"></span></div>
+<p id="message" role="status"></p>
+<section class="panel" id="listen">
+<div class="row spread"><h2 id="pair">Blind listening</h2><button id="control" hidden></button></div>
+<p id="stage">Choose two songs to begin.</p><progress hidden id="progress" max="1"></progress>
+<div id="ready" hidden>
+<div class="switch" id="switch"><button id="a" aria-pressed="true">A</button><button id="b" aria-pressed="false">B</button></div>
+<div class="row spread"><button id="play">Play A</button><input type="range" id="seek" min="0" max="36" step=".01" value="0" aria-label="Playback position"><output id="time">0:00 / 0:36</output><button id="jump">Replay handoff</button></div>
+<p id="help"></p>
+<label class="check" id="spotify-check" hidden><input type="checkbox" id="spotify"> I played this same transition in Spotify with Mix on Auto</label>
+<div id="tags"></div>
+<div class="votes" id="votes"><button data-choice="a">Prefer A</button><button data-choice="b">Prefer B</button><button data-choice="good">Both good</button><button data-choice="bad">Both bad</button></div>
+<p id="hint"></p><div id="reveal" hidden></div>
+</div>
+</section>
+<section class="panel" id="benchmark">
+<h2>AI-DJ V2 against Spotify Mix</h2>
+<p id="benchmark-result"></p>
+<div id="benchmark-counts"></div>
+<p id="benchmark-weak"></p>
+<details id="benchmark-new"><summary>Start a Spotify comparison</summary>
+<ol class="steps">
+<li>List the songs here in order. Every neighbouring pair becomes one comparison.</li>
+<li>In Spotify, make a playlist with the same songs and versions in the same order. Turn on Mix and leave it on Auto.</li>
+<li>Generate, then judge each transition. You can add your own recording of the Spotify playlist for a blind test. Without one, you listen in Spotify and score both side by side.</li>
+</ol>
+<div class="row"><label>Saved playlist<select id="projects"></select></label><button id="use-project">Use its songs</button></div>
+<div class="row"><label>Song<select id="benchmark-source"></select></label><button id="benchmark-add">Append song</button></div>
+<ol id="benchmark-order"></ol>
+<label>Recording for a blind test (optional)<input id="spotify-recording" type="file" accept="audio/*,video/mp4"></label>
+<p class="meta">Spotify's terms restrict recording its playback, so that choice is yours. AI-DJ never connects to Spotify or records it.</p>
+<button class="primary" id="benchmark-start">Generate comparisons</button>
+</details>
+</section>
+<section class="panel">
+<h2>Your listening preferences</h2><div id="counts"></div><p id="patterns"></p>
+<p id="training"></p><div class="row"><button id="fit">Train personal model</button><button id="personal">Compare personal model</button></div>
+<p id="metrics"></p>
+</section>
+<section class="panel">
+<h2>Learn from DJ recordings</h2>
+<label>Reference set<select id="drafts"></select></label>
+<p id="reviews"></p><p id="training-job" role="status"></p>
+<div class="row"><a class="button" id="annotate" href="/references">Listen and annotate</a><button id="measure">Measure DJ techniques</button><button id="train">Train from included reviews</button><a href="/learning">Training jobs and results</a></div>
+<section id="measured" aria-label="Measured DJ techniques" hidden>
+<h3>What the DJ did</h3><p id="measured-summary"></p><p id="measured-model"></p>
+<details><summary>Measured transitions</summary><ol id="measured-list"></ol></details>
+<p class="meta">Automatic estimates from separated stems. They never change your reviews.</p>
+</section>
+<details><summary>Import a DJ recording</summary>
+<p>Choose the complete recording, then add the original songs in performance order. Repeated songs are allowed.</p>
+<label>Recording<input id="recording" type="file" accept="audio/*,video/mp4"></label>
+<div class="row"><label>Original song<select id="source"></select></label><button id="add">Append song</button></div>
+<ol id="order"></ol><button id="import">Import and align</button>
+</details>
+</section>
+</section>
+</main></body></html>

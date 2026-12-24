@@ -2,6 +2,14 @@
 import numpy as np
 
 
+def map_source_markers(markers, mapping):
+    """Discard original-only context before mapping the audible source interval."""
+    markers = np.asarray(markers, dtype=float)
+    source, output = np.asarray(mapping, dtype=float).T
+    inside = markers[(markers >= source[0]-1e-7) & (markers <= source[-1]+1e-7)]
+    return np.interp(inside, source, output)
+
+
 def compare_markers(expected, observed, tolerance=.035, *, downbeats=False, human_phase=False, half_bars=None):
     expected = np.asarray(expected, dtype=float)
     observed = np.asarray(observed, dtype=float)

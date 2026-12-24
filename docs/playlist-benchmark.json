@@ -248,16 +248,17 @@
   ],
   "weights_status": "Development heuristic, never calibrated on held-out pairs. Evaluation begins after weights are frozen.",
   "notes": "Held-out sources excluded from this development split. Songs may recur across held-out pairs and can have appeared in legacy experiments. Genre and owner usability judgments are pending.",
-  "planner_version": "playlist-plan-1",
-  "weights_version": "playlist-costs-development-1",
+  "planner_version": "playlist-plan-6",
+  "weights_version": "playlist-costs-development-5",
   "weights": {
-    "vocal_collision": 0.24,
-    "vocal_truncation": 0.2,
-    "structure": 0.1,
-    "harmony": 0.08,
-    "bass": 0.08,
-    "energy": 0.08,
-    "stretch": 0.08,
-    "omitted": 0.14
+    "vocal_collision": 0.2,
+    "vocal_truncation": 0.18,
+    "structure": 0.06,
+    "harmony": 0.07,
+    "bass": 0.07,
+    "energy": 0.16,
+    "rhythm": 0.08,
+    "stretch": 0.07,
+    "omitted": 0.11
   }
 }

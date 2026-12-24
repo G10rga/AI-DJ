@@ -1,0 +1,82 @@
+{
+  "method": "Score every four-beat phase using Beat This downbeat logits within one 20ms frame of existing beats",
+  "scope": "Diagnostic only; no timing gate or saved grid changed",
+  "phase_zero": "Current cue; phase 2 is the deliberate half-bar alternative",
+  "source_hash": "123db090c66091f485a74aa55a7a3aab851fd8df8c944f9231618e1045187608",
+  "prepared_hash": "eabaaaaa93beec008383ebf8101c70dcdfbfc0352b5f722760780b35b3541083",
+  "checkpoint_hash": "8c328b45f59d8dd3dff219253ff6a8d6482be57d0133a29140e2febbf8eb8331",
+  "plan_id": "57a519dd92b18f727819a6aa50cfab14dfe864de34f437f0ae8084241b8c1b1e",
+  "cue_seconds": 199.2,
+  "original": [
+    {
+      "scope": "overlap",
+      "phase_mean_downbeat_logit": [
+        7.553,
+        -8.5511,
+        -1.0883,
+        -8.2784
+      ],
+      "beat_counts": [
+        4,
+        4,
+        4,
+        4
+      ],
+      "best_phase_relative_to_plan": 0,
+      "planned_minus_half_bar_logit": 8.6413
+    },
+    {
+      "scope": "with_context",
+      "phase_mean_downbeat_logit": [
+        6.9209,
+        -8.3074,
+        -0.1053,
+        -8.3707
+      ],
+      "beat_counts": [
+        17,
+        17,
+        18,
+        17
+      ],
+      "best_phase_relative_to_plan": 0,
+      "planned_minus_half_bar_logit": 7.0262
+    }
+  ],
+  "prepared": [
+    {
+      "scope": "overlap",
+      "phase_mean_downbeat_logit": [
+        7.4589,
+        -8.4253,
+        -0.5836,
+        -8.3157
+      ],
+      "beat_counts": [
+        4,
+        4,
+        4,
+        4
+      ],
+      "best_phase_relative_to_plan": 0,
+      "planned_minus_half_bar_logit": 8.0425
+    },
+    {
+      "scope": "with_context",
+      "phase_mean_downbeat_logit": [
+        7.0518,
+        -8.3395,
+        0.1918,
+        -8.3506
+      ],
+      "beat_counts": [
+        16,
+        16,
+        17,
+        17
+      ],
+      "best_phase_relative_to_plan": 0,
+      "planned_minus_half_bar_logit": 6.86
+    }
+  ]
+}

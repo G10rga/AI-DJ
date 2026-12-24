@@ -83,6 +83,9 @@ def candidate_features(candidate,validation):
 
 
 def generate_pair(store,job,owner,progress):
+    if job['payload'].get('pipeline') == 'playlist-comparison-1':
+        from .playlist.comparison import generate
+        return generate(store,job,owner,progress)
     if job['payload'].get('pipeline') == 'improved-transitions-1':
         from .improved_transitions import execute_job
         return execute_job(store,job,owner,progress)
@@ -103,16 +106,40 @@ def generate_pair(store,job,owner,progress):
         record={**record,'track_id':str(i)+'-'+record['track_id']}
         records.append(record);paths[record['track_id']]=path
     progress('Choosing phrase-aware cue and technique alternatives',.15)
-    batch=propose_pair(*records,maximum=12)
     rejected=set(job['payload'].get('rejected_candidate_ids',[]))
-    if rejected:
-        batch['candidates']=[c for c in batch['candidates'] if c['id'] not in rejected]
-        batch['rejections'] += [{'candidate_id':identity,'reason':'Owner explicitly rejected both alternatives in an earlier comparison'} for identity in sorted(rejected)]
+    batch=propose_pair(*records,maximum=12)
+    batch['candidates']=[c for c in batch['candidates'] if c['id'] not in rejected]
+    batch['rejections'] += [{'candidate_id':identity,'reason':'Owner explicitly rejected both alternatives in an earlier comparison'} for identity in sorted(rejected)]
     model=job['payload'].get('preference_model')
     def rank(valid):
         return sorted(valid,key=lambda p:(-float(np.dot(np.array(candidate_features(*p))/model['scale'],model['weights'])),p[0]['id']))
-    result=evaluate_pair(batch,paths,store.settings,store.storage,audition_count=2,
-                         progress=progress,live=live,rank=rank if model else None)
+    def evaluate(proposals):
+        return evaluate_pair(proposals,paths,store.settings,store.storage,audition_count=2,
+                             progress=progress,live=live,rank=rank if model else None)
+    result=evaluate(batch) if len(batch['candidates']) >= 2 else {
+        'auditions':[], 'rejections':batch['rejections'],
+    }
+    if len(result['auditions']) < 2:
+        progress('Searching additional cue regions and transition recipes',.15)
+        checked={c['id'] for c in batch['candidates']} if len(batch['candidates']) >= 2 else set()
+        retained=[report['requested_candidate'] for report in result['auditions']]
+        pool={c['id']:c for c in batch['candidates'] if c['id'] not in checked}
+        outgoing,incoming=(record['effective']['duration_seconds'] for record in records)
+        for a,b in ((.60,.30),(.45,.30),(.75,.30),(.45,.15),(.75,.45),(.60,.15),(.60,.45),(.85,.15),(.85,.35)):
+            expanded=propose_pair(*records,maximum=12,preferred=(a*outgoing,b*incoming),use_local_tempo=True)
+            pool.update((c['id'],c) for c in expanded['candidates']
+                        if c['id'] not in rejected and c['id'] not in checked)
+        ordered=sorted(pool.values(),key=lambda c:(-c['context_score'],c['id']))
+        # Give each recipe a chance before filling the batch with repeat recipes.
+        by_recipe={}
+        for candidate in ordered:
+            by_recipe.setdefault(candidate['recipe'],[]).append(candidate)
+        diversified=[group[index] for index in range(max(map(len,by_recipe.values()),default=0))
+                     for group in by_recipe.values() if index < len(group)]
+        second=(retained+diversified)[:12]
+        if len(second) >= 2:
+            retry=evaluate({**batch,'candidates':second,'rejections':result['rejections']})
+            result=retry
     if len(result['auditions'])!=2:
         reasons=list(dict.fromkeys(r['reason'] for r in result['rejections'] if r.get('reason')))
         raise ValueError('Could not produce two distinct, technically valid alternatives. '+ ' '.join(reasons[:4]))
@@ -151,7 +178,9 @@ def comparison_audio(store,identity,slot):
 
 def save_feedback(store,identity,choice,revision,notes):
     comparison_audio(store,identity,'a');comparison_audio(store,identity,'b')
-    if store.job(identity)['payload'].get('pipeline')=='improved-transitions-1':
+    job=store.job(identity)
+    if (job['payload'].get('pipeline') in ('improved-transitions-1','playlist-comparison-1')
+            or job['result'].get('method')=='unmatched_volume_fallback'):
         from .transition_review import listening_feedback
         return listening_feedback(store,identity,choice,revision,notes)
     result=store.job(identity)['result'];a,b=result['alternatives']

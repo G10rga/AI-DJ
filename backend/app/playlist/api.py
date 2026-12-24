@@ -3,6 +3,8 @@ from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import FileResponse
 from starlette.concurrency import run_in_threadpool
 from .store import Projects
+from .techniques import catalog
+from .fullset import GOALS
 
 
 def router(workflow):
@@ -22,11 +24,17 @@ def router(workflow):
             raise HTTPException(409 if 'reload' in str(exc) else 422, str(exc))
     @routes.get('')
     async def index():
-        return {'projects': store.list(), 'library': workflow.catalog()}
+        return {'projects': store.list(), 'library': workflow.catalog(),
+                'techniques': {engine: catalog(engine) for engine in ('v2', 'v2-stems')}, 'energy_goals': GOALS}
+    @routes.get('/reference-models')
+    async def reference_models():
+        from .learning import available
+        return await call(available, workflow)
     @routes.post('')
     async def create(request: Request):
         value = await body(request)
-        return await call(store.create, value.get('track_ids'), value.get('name', 'Untitled playlist'))
+        return await call(store.create, value.get('track_ids'), value.get('name', 'Untitled playlist'), value.get('engine', 'classic'),
+                          value.get('reference_model'))
     @routes.get('/{identity}')
     async def read(identity: str): return await call(store.get, identity)
     @routes.patch('/{identity}')
@@ -37,8 +45,8 @@ def router(workflow):
     async def action(identity: str, action: str, request: Request):
         value = await body(request)
         if action in ('auto', 'preview', 'export', 'reorder'):
-            return await call(store.enqueue, identity, value.get('expected_revision'), action)
-        if action in ('transition', 'reset', 'grid', 'restore'):
+            return await call(store.enqueue, identity, value.get('expected_revision'), action, value.get('energy_goal'))
+        if action in ('transition', 'reset', 'grid', 'restore', 'arrange'):
             return await call(store.mutate, identity, value.get('expected_revision'), action, value)
         if action == 'cancel':
             return await call(store.cancel, identity, value.get('expected_revision'), value.get('job_id'))

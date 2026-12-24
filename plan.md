@@ -198,6 +198,26 @@ pending. Replay cases are regressions, not five new independent pair results.
 Completion: the improved pipeline is usable in the main app, passes the technical
 checks below and receives actual listening approval for default promotion.
 
+### Compare diagnostics and recovery
+
+The local worker already searches alternate cue regions, fits local tempo,
+corrects small measured drift, and checks for duplicate rendered audio. Expose
+those steps in Compare so the owner can recover without Codex or manual cues.
+
+- [ ] Show the song, source timestamp, recipe, and stage for each rejection.
+  Show measured values and limits when available. Keep the attempt history.
+- [ ] Add **Retry automatically** to failed comparisons. Reuse source analysis,
+  search cue regions and recipes the previous attempt missed, and try a local
+  clock correction when the measured evidence supports it. Allow cancellation.
+- [ ] Publish two distinct, level-matched alternatives only after both pass
+  timing and audio checks. If only one candidate passes, make it available
+  for audition and explain what blocked the second. Require two distinct
+  validated alternatives for voting.
+- [ ] Verify the complete workflow in Compare. Replay Houdini / Move for
+  tempo drift and Si Ai / Jamaican for local tempo and duplicate audio.
+  Verify playback and voting, then measure recovery on fresh pairs and
+  collect actual listening verdicts.
+
 ## Milestone 5 — Effects, then preference learning
 
 Start only after baseline listening acceptance. Evaluate one recipe at a time:

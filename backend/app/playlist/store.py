@@ -40,12 +40,19 @@ class Projects:
         if any(i not in catalog for i in ids): raise ValueError('A selected song is unavailable')
         return [catalog[i] for i in ids]
 
-    def create(self, ids, name='Untitled playlist'):
+    def create(self, ids, name='Untitled playlist', engine='classic', reference_model=None):
+        if engine not in ('classic', 'v2', 'v2-stems'):
+            raise ValueError('Unknown playlist engine')
         sources = self.sources(ids)
         if not isinstance(name, str) or not 1 <= len(name.strip()) <= 160:
             raise ValueError('Use a playlist name of 1–160 characters')
-        p = {'id': uuid4().hex, 'revision': 1, 'name': name.strip(), 'pipeline': PIPELINE,
+        p = {'id': uuid4().hex, 'revision': 1, 'name': name.strip(), 'pipeline': PIPELINE, 'engine': engine,
              'sources': sources, 'transitions': {}, 'grids': {}}
+        if reference_model is not None:
+            if engine == 'classic':
+                raise ValueError('Reference ranking requires V2')
+            from .learning import train
+            p['ranker'] = train(self.workflow, reference_model)
         with self.db.connection() as c:
             c.execute('INSERT INTO playlist_projects(id,revision,snapshot) VALUES (?,?,?)', (p['id'], 1, canonical(p)))
             c.execute('INSERT INTO playlist_revisions VALUES (?,?,?)', (p['id'], 1, canonical(p)))
@@ -60,6 +67,8 @@ class Projects:
                 return p
             jobs = [r[0] for r in c.execute("SELECT id FROM workflow_jobs WHERE json_extract(payload_json,'$.project_id')=? ORDER BY rowid DESC LIMIT 15", (identity,))]
         p['sources'] = [{k: v for k, v in s.items() if k != 'path'} for s in p['sources']]
+        if 'ranker' in p:
+            p['ranker'] = {k:p['ranker'].get(k) for k in ('id','source_model','examples','evaluation','version','usable')}
         p['jobs'] = [self.workflow.job(j) for j in jobs]
         p['playable_job'] = row['playable_job']
         p['playable'] = self.workflow.job(row['playable_job'])['result'] if row['playable_job'] else None
@@ -91,8 +100,10 @@ class Projects:
                 if action == 'reset': p['transitions'].pop(str(index), None)
                 else:
                     edit = value.get('settings')
-                    if not isinstance(edit, dict) or set(edit)-{'a_cue', 'b_cue', 'bars', 'preset', 'automation', 'vocal_ending'}:
+                    if not isinstance(edit, dict) or set(edit)-{'a_cue', 'b_cue', 'bars', 'preset', 'automation', 'vocal_ending', 'technique'}:
                         raise ValueError('Unknown transition setting')
+                    from .techniques import validate_choice
+                    validate_choice(p.get('engine', 'classic'), edit)
                     if 'bars' in edit and (type(edit['bars']) is not int or edit['bars'] not in BARS):
                         raise ValueError('Choose 2, 4, 8, 16 or 32 bars')
                     if 'preset' in edit and edit['preset'] not in PRESETS: raise ValueError('Unknown preset')
@@ -126,6 +137,15 @@ class Projects:
                      not math.isfinite(grid['vocal_ending']) or not 0 <= grid['vocal_ending'] <= 1200):
                     raise ValueError('Invalid vocal ending')
                 p['grids'][p['sources'][index]['content_hash']] = deepcopy(grid)
+            elif action == 'arrange':
+                # Apply a proposed order by position so repeated songs stay distinct.
+                order = value.get('order')
+                if (not isinstance(order, list) or any(type(i) is not int for i in order) or
+                        sorted(order) != list(range(len(p['sources'])))):
+                    raise ValueError('Order must list every song position exactly once')
+                from .fullset import remap
+                p['transitions'] = remap(order, p['transitions'])
+                p['sources'] = [p['sources'][i] for i in order]
             elif action == 'restore':
                 revision = value.get('revision')
                 old = c.execute('SELECT snapshot FROM playlist_revisions WHERE project_id=? AND revision=?', (identity, revision)).fetchone()
@@ -145,8 +165,13 @@ class Projects:
                 AND json_extract(payload_json,'$.project_revision')<?""", (identity, p['revision']))
         return self.get(identity)
 
-    def enqueue(self, identity, expected, action='auto'):
+    def enqueue(self, identity, expected, action='auto', energy_goal=None):
         if action not in ('auto', 'preview', 'export', 'reorder'): raise ValueError('Unknown operation')
+        from .fullset import GOALS
+        if action == 'reorder':
+            energy_goal = energy_goal or 'arc'
+            if energy_goal not in GOALS: raise ValueError('Choose a supported energy goal')
+        elif energy_goal is not None: raise ValueError('Energy goals apply only to Smart Reorder')
         p = self.get(identity, internal=True)
         if type(expected) is not int or p['revision'] != expected: raise ValueError('Project changed; reload before mixing')
         def check(c):
@@ -154,7 +179,8 @@ class Projects:
             if current is None or current[0] != expected:
                 raise ValueError('Project changed; reload before mixing')
         return self.workflow.enqueue('playlist', {'pipeline': PIPELINE, 'project_id': identity,
-            'project_revision': expected, 'action': action, 'snapshot': p, 'sources': p['sources']}, precondition=check)
+            'project_revision': expected, 'action': action, 'snapshot': p, 'sources': p['sources'],
+            **({'energy_goal': energy_goal} if action == 'reorder' else {})}, precondition=check)
 
     def media(self, identity, job_id, name):
         job = self.workflow.job(job_id, internal=True)

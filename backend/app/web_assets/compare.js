@@ -3,7 +3,7 @@ const $=id=>document.getElementById(id),nodes=new Map();
 let state=null,polling=false,posting=false,catalogSignature='';
 let pipelineInitialized=false;
 const improved=()=>$('mixer-pipeline').value==='improved-transitions-1';
-const label={plain_crossfade:'Plain crossfade',protected_vocal:'Protected vocal handoff',groove_32:'32-bar groove blend',controlled_16:'16-bar controlled blend',eq_8:'8-bar EQ handoff',phrase_cut:'Phrase cut'};
+const label={plain_crossfade:'Plain crossfade',protected_vocal:'Protected vocal handoff',groove_32:'32-bar groove blend',controlled_16:'16-bar controlled blend',eq_8:'8-bar EQ handoff',phrase_cut:'Phrase cut',unmatched_blend:'Volume blend (original tempo)',unmatched_dip:'Short dip (original tempo)'};
 function text(tag,value,cls){const n=document.createElement(tag);n.textContent=value;if(cls)n.className=cls;return n;}
 function message(value='',error=false){$('comparison-message').textContent=value;$('comparison-message').classList.toggle('error',error);}
 async function api(url,data){const r=await fetch(url,data===undefined?undefined:{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)});const value=await r.json();if(!r.ok)throw Error(value.detail||'Request failed. Try again.');return value;}
@@ -43,7 +43,7 @@ function renderJob(job){
   const feedback=result.querySelector('.comparison-feedback');if(row.dataset.revision===undefined)row.dataset.revision=job.review.revision;
   feedback.querySelectorAll('button').forEach(b=>{b.setAttribute('aria-pressed',String(b.dataset.choice===job.review.choice));b.disabled=posting;});
   feedback.querySelector('.feedback-state').textContent=job.review.choice?`Saved: ${job.review.choice.toUpperCase()} · revision ${job.review.revision}. ${job.review.choice==='neither'?'No winner is used for training. Generate again to try different candidates.':job.review.choice==='tie'?'No winner is used for preference training.':'Preference model updated from your choice.'}`:'Listen to both versions, then choose.';
-  if(job.payload.pipeline==='improved-transitions-1')feedback.querySelector('.feedback-state').textContent=job.review.choice?`Saved: ${job.review.choice.toUpperCase()} · revision ${job.review.revision}. Listening review only; training for these controls is not enabled.`:'Listen to both. Choices are saved as listening reviews; these controls are not used for training yet.';
+  if(['improved-transitions-1','playlist-comparison-1'].includes(job.payload.pipeline)||job.result.method==='unmatched_volume_fallback')feedback.querySelector('.feedback-state').textContent=job.review.choice?`Saved: ${job.review.choice.toUpperCase()} · revision ${job.review.revision}. Listening review only; training for these controls is not enabled.`:'Listen to both. Choices are saved as listening reviews; these controls are not used for training yet.';
  }
  return row;
 }

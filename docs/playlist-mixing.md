@@ -9,7 +9,13 @@ search; revision-pinned persistence and leased jobs; Rubber Band offline renderi
 and independent timing gates; playlist and transition editor; integration checks.
 
 Full songs are the default. Search final 25% / first 20%, then 40% / 40%, using
-2/4/8/16/32 bars and blend, bass-swap, filter recipes. Vocal prominence is a cost,
+2/4/8/16/32 bars. Cue ranking favors sustained outgoing energy dips when the
+incoming phrase can carry the handoff. It compares blend, bass swap, filter blend,
+early entry, late entry, phrase handoff, long EQ blend, and drop swap using
+the same beat maps and cost model. Bass and drop swaps try nearby downbeats
+and score the bass level at each handoff. Automatic drop swaps use 2 or 4 bars
+and long EQ blends use 8 bars or more. Saved custom curves stay explicit. Beat ranking compares paired bass accents and local tempo drift while
+both tracks are audible. Independent timing still governs export. Vocal prominence is a cost,
 not an eligibility gate. Explicit vocal endings are constraints. Each middle song
 has one continuous source interval and one continuous warp with native timing
 between joins. Export requires resolved rhythm evidence. Keep up to three ranked

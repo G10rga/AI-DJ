@@ -3,7 +3,7 @@ const base = '/api/v1/mix-projects';
 let library = [], project = null, tracks = [], open = null, draft, drag;
 let context, player, loaded, pendingAudio, playing = false;
 let undo = [], redo = [], initialized = false;
-let waveCenters = {};
+let waveCenters = {}, techniques = {}, goals = {};
 const limits = {gain:[0,1.5,.01], low:[-24,12,.1], mid:[-24,12,.1], high:[-24,12,.1], hp:[20,18000,1], lp:[40,20000,1]};
 const blank = side => ({gain:[[0,side==='a'?1:0],[1,side==='a'?0:1]],low:[[0,0],[1,0]],mid:[[0,0],[1,0]],high:[[0,0],[1,0]],hp:[[0,20],[1,20]],lp:[[0,20000],[1,20000]]});
 function node(tag, content, className) {
@@ -42,15 +42,39 @@ const preview = () => project && [...project.jobs.map(j=>j.result), project.play
   r?.previews?.[open] && r.evidence[open]?.reference.source_hash===tracks[open]?.content_hash &&
   r.evidence[open+1]?.reference.source_hash===tracks[open+1]?.content_hash);
 async function index() {
-  const data = await read(base); library = data.library;
+  const data = await read(base); library = data.library; techniques = data.techniques || {}; goals = data.energy_goals || {};
+  const goal=$('energy-goal'), chosen=goal.value; goal.replaceChildren(...Object.entries(goals).map(([k,v])=>new Option(v,k)));
+  goal.value=goals[chosen]?chosen:'arc';
   $('projects').replaceChildren(new Option('New playlist',''), ...data.projects.map(p=>new Option(p.name,p.id,p.id===project?.id,p.id===project?.id)));
   showLibrary();
 }
+async function showRanking(){
+  const picker=$('reference-model'), model=project?.ranker;
+  $('reference-options').hidden=$('engine').value==='classic';
+  picker.disabled=!!project;
+  picker.replaceChildren(new Option('Standard V2',''));
+  const note=$('reference-note');
+  note.textContent='Experimental ranking only affects automatic joins. Select a snapshot before creating a project.';
+  if(model){
+    picker.add(new Option('Experimental / '+model.examples+' reviews / '+model.source_model.slice(0,8),model.source_model));
+    picker.value=model.source_model;
+    const ev=model.evaluation;
+    if(model.usable) note.textContent='Measured from '+model.examples+' reviewed DJ transitions. It nudges '+model.usable.map(s=>s==='exit'?'where songs leave':'where songs enter').join(' and ')+', where it beat the simple baseline on held-out songs.';
+    else note.textContent=ev ? 'Average cue error on '+ev.examples+' held-out transitions was '+ev.ridge.cue_mae_seconds.toFixed(1)+'s versus '+ev.baseline.cue_mae_seconds.toFixed(1)+'s for the training mean.' : 'No source-disjoint evaluation available.';
+  } else if(!project && !$('reference-options').hidden){
+    for(const item of await read(base+'/reference-models')){
+      picker.add(new Option((item.kind==='dj'?'Measured DJ handoffs / ':'Experimental / ')+item.title+' / '+item.examples+' reviews / '+item.id.slice(0,8),item.id));
+    }
+  } else if(project) note.textContent='Standard V2 uses musical evidence only.';
+}
+$('engine').onchange=()=>run(showRanking);
 async function load(id) {
   pause(); loaded = null; open = null; draft = null; undo = []; redo = [];
   project = id ? await read(base+'/'+id) : null;
   $('projects').value=id || '';
   tracks = project?.sources.slice() || [];
+  $('engine').value = project?.engine || 'classic';
+  await showRanking();
   $('name').value = project?.name || 'Untitled playlist';
   history.replaceState(null,'',id ? '/playlist?project='+encodeURIComponent(id):'/playlist');
   show();
@@ -76,7 +100,8 @@ async function changeTracks(next) {
 async function ensureProject() {
   const name = $('name').value.trim();
   if (!project) {
-    project = await read(base,{name,track_ids:tracks.map(t=>t.id)});
+    project = await read(base,{name,engine:$('engine').value,reference_model:$('reference-model').value||null,track_ids:tracks.map(t=>t.id)});
+    await showRanking();
     history.replaceState(null,'','/playlist?project='+project.id);
     await index();
   } else if (name !== project.name) {
@@ -84,10 +109,54 @@ async function ensureProject() {
     await index();
   }
 }
-async function queue(action) {
+async function queue(action, payload) {
   await ensureProject();
-  await command(action);
+  await command(action, payload);
   await refresh();
+}
+async function arrange(order) {
+  project = await command('arrange',{order});
+  tracks = project.sources.slice();
+  open = null; draft = null; undo = []; redo = []; pause(); show();
+}
+const percent = value => Math.round(value*100)+'%';
+function showSuggestion(suggestion) {
+  const box=$('suggestion'); box.hidden=!suggestion;
+  if(!suggestion) return;
+  const heading=node('h2','Suggested order · '+(suggestion.goal_label||'Smart Reorder'));
+  const parts=[heading];
+  const skipped=suggestion.excluded_pairs?.map(([x,y])=>(tracks[x]?.name||x+1)+' → '+(tracks[y]?.name||y+1));
+  const skipNote=skipped?.length ? node('p','Skipped pairs without a continuous placement: '+skipped.slice(0,6).join('; ')+(skipped.length>6?' and '+(skipped.length-6)+' more':''),'meta') : null;
+  if(!suggestion.order){
+    parts.push(node('p',suggestion.reason));
+    const named=list=>list?.map(i=>tracks[i]?.name||'Song '+(i+1)).join(', ');
+    if(suggestion.isolated?.no_entrance?.length) parts.push(node('p','No playable entrance from any other song: '+named(suggestion.isolated.no_entrance)+'.'));
+    if(suggestion.isolated?.no_exit?.length) parts.push(node('p','No playable exit into any other song: '+named(suggestion.isolated.no_exit)+'.'));
+    if(skipNote) parts.push(skipNote);
+    box.replaceChildren(...parts); return;
+  }
+  const checked=suggestion.verified ? 'Checked with the '+(suggestion.engine==='classic'?'Classic':'V2')+' planner.' : '';
+  const fit=suggestion.fit?.suggested!=null && suggestion.goal!=='steady' ?
+    ' Distance from the energy goal: '+percent(suggestion.fit.current)+' now, '+percent(suggestion.fit.suggested)+' suggested.' : '';
+  parts.push(node('p',(suggestion.reason ? suggestion.reason+' ' : '')+checked+fit));
+  if(suggestion.kept?.length) parts.push(node('p','Saved transitions stay attached to their songs.','meta'));
+  if(skipNote) parts.push(skipNote);
+  const list=node('ol',undefined,'route');
+  suggestion.predicted.forEach((row,p)=>{
+    const item=node('li'), title=node('div'), bar=node('div',undefined,'energy'), fill=node('span');
+    fill.style.width=percent(row.energy); bar.append(fill);
+    bar.title='Relative energy '+percent(row.energy)+(row.target!=null?' · goal '+percent(row.target):'')+(row.known?'':' · not measured');
+    if(row.target!=null){ const mark=node('i'); mark.style.left=percent(row.target); bar.append(mark); }
+    title.append(node('strong',tracks[row.index]?.name||'Song '+(row.index+1)),
+      node('span',[row.bpm?row.bpm.toFixed(1)+' BPM':null,row.key,'energy '+percent(row.energy)+(row.known?'':' (unmeasured)')].filter(Boolean).join(' · '),'meta'));
+    item.append(node('span',String(p+1),'number'),title,bar); list.append(item);
+  });
+  parts.push(list);
+  const techniques=suggestion.routes?.find(r=>r.verified)?.techniques?.filter(Boolean);
+  if(techniques?.length) parts.push(node('p','Predicted techniques: '+techniques.join(' → '),'meta'));
+  const apply=button('Apply order',()=>arrange(suggestion.order)); apply.disabled=!suggestion.changed;
+  parts.push(node('p','Energy is a relative estimate from loudness, bass, rhythmic activity and tempo. Listen before exporting.','meta'),apply);
+  box.replaceChildren(...parts);
 }
 function move(from,to) {
   if (from===to || to<0 || to>=tracks.length) return;
@@ -95,6 +164,8 @@ function move(from,to) {
 }
 function show() {
   const report = current(), job = active(), result = project?.playable, suggestion = proposal();
+  $('engine').disabled = !!project;
+  $('engine').title = project ? 'Choose the engine when creating a new playlist' : '';
   $('count').textContent = tracks.length+' '+(tracks.length===1?'song':'songs');
   $('mix').disabled = !tracks.length || !!job;
   $('reorder').disabled = tracks.length<2 || !!job;
@@ -106,9 +177,7 @@ function show() {
   else if (project?.jobs[0]?.error) status(project.jobs[0].error,true);
   else if (report) status('Revision '+project.revision+' prepared');
   else status('');
-  $('suggestion').hidden = !suggestion;
-  if (suggestion) $('suggestion').replaceChildren(node('p','Suggested order: '+suggestion.order.map(i=>tracks[i]?.name).join(' → ')),
-    button('Apply order',()=>changeTracks(suggestion.order.map(i=>tracks[i]))));
+  showSuggestion(suggestion);
   const trackList = [];
   tracks.forEach((t,i)=>{
     const e = report?.evidence?.[i] || suggestion?.evidence?.[i];
@@ -125,9 +194,10 @@ function show() {
     actions.append(up,down,remove); item.append(node('span',String(i+1),'number'),title,actions); trackList.push(item);
     if(i===tracks.length-1)return;
     const join=report?.plan?.joins?.[i], audit=report?.plan?.validation?.joins?.[i];
-    const state = audit?.status==='aligned'?'Ready':report?.status==='needs_review'?'Needs correction':job?'Preparing':'Awaiting Mix';
+    const state = audit?.status==='aligned'?
+      (audit.quality?.warnings.length?'Listen closely':(audit.repair?.accepted||audit.rebalance?.accepted)?'Repaired':'Ready'):report?.status==='needs_review'?'Needs correction':job?'Preparing':'Awaiting Mix';
     const handoff=node('li',undefined,'handoff');
-    const edit=button('Transition '+(i+1)+' · '+state+(join?' · '+join.bars+' bars':''),()=>selectJoin(i));
+    const edit=button('Transition '+(i+1)+' · '+state+(join?' · '+join.bars+' bars':'')+(join?.technique?' · '+join.technique.label:''),()=>selectJoin(i));
     edit.disabled=!project; edit.setAttribute('aria-expanded',String(open===i));
     handoff.append(edit);trackList.push(handoff);
   });
@@ -135,11 +205,18 @@ function show() {
   if(!tracks.length) $('tracks').append(node('li','Choose songs from your library or upload local audio.', 'meta'));
   $('export-note').textContent = result ? (result.project_revision===project.revision?'Ready to play and download.':'Playing a previous export. Mix and render the current revision to replace it.') :
     'The full set can be rendered once all transition timing checks pass.';
-  const audio=$('full-audio'); audio.hidden=!result?.audio_url;
-  if (result?.audio_url && audio.getAttribute('src')!==result.audio_url) audio.src=result.audio_url;
-  if (!result?.audio_url && audio.hasAttribute('src')) { audio.removeAttribute('src');audio.load(); }
+  const draft = result?.project_revision === project?.revision ? null : project?.jobs.find(j =>
+    j.result?.project_revision === project.revision && j.result.draft_audio_url)?.result.draft_audio_url;
+  if (draft) $('export-note').textContent = 'Full draft ready to play. Review transition timing to enable MP3 and WAV export.';
+  const audioUrl = draft || result?.audio_url;
+  const audio=$('full-audio'); audio.hidden=!audioUrl;
+  if (audioUrl && audio.getAttribute('src')!==audioUrl) audio.src=audioUrl;
+  if (!audioUrl && audio.hasAttribute('src')) { audio.removeAttribute('src');audio.load(); }
+  const sequence=report?.plan?.joins?.map(j=>j.technique?.label).filter(Boolean);
+  $('sequence').hidden=!sequence?.length;
+  if(sequence?.length) $('sequence').textContent='Technique sequence: '+sequence.join(' → ');
   $('downloads').replaceChildren(...(result?.audio_url?[['MP3',result.audio_url],['WAV',result.wav_url]].map(([name,url])=>{
-    const a=node('a','Download '+name);a.href=url+'?download=true';return a;
+    const a=node('a',draft?'Download previous '+name:'Download '+name);a.href=url+'?download=true';return a;
   }):[]));
   showEditor();
 }
@@ -157,19 +234,57 @@ function showEditor() {
     $('a-cue').value=edit.a_cue ?? join?.a_cue?.toFixed(3) ?? '';
     $('b-cue').value=edit.b_cue ?? join?.b_cue?.toFixed(3) ?? '';
     $('bars').value=edit.bars ?? join?.bars ?? 8;
-    $('preset').value=edit.preset ?? join?.preset ?? 'blend';
+    const picker=$('preset'), library=techniques[project.engine];
+    picker.querySelector('optgroup[data-v2]')?.remove();
+    if(library){
+      const group=node('optgroup');
+      group.dataset.v2='true';
+      group.label='DJ techniques';
+      group.append(new Option('V2 automatic','v2-auto'));
+      for(const [id,item] of Object.entries(library))group.append(new Option(item.label,'dj-'+id));
+      picker.prepend(group);
+    }
+    picker.value=edit.technique ? 'dj-'+edit.technique : edit.preset ?? (library ? 'v2-auto' : join?.preset ?? 'blend');
     $('vocal').value=edit.vocal_ending ?? '';
     draft.automation=structuredClone(edit.automation || join?.automation || {a:blank('a'),b:blank('b')});
     showPoints(); gridFields();
   }
   $('join-title').textContent='Transition '+(open+1);
   $('a-name').textContent=tracks[open].name; $('b-name').textContent=tracks[open+1].name;
-  $('join-note').textContent=[old && old.project_revision!==project.revision?'Previous preview available while this revision prepares.':'',...(join?.warnings || [])].filter(Boolean).join(' ');
+  const phrase = join?.phrase;
+  const validation=report?.plan?.validation?.joins?.[open];
+  const quality=validation?.quality;
+  const notes=[];
+  if(validation?.rebalance){
+    const trial=validation.rebalance;
+    const kinds=trial.before.map(w=>w.kind).join(', ');
+    notes.push(trial.accepted?'Adjusted supporting EQ by up to '+join.rebalance.depth_db+' dB for '+kinds+'.':'Both EQ trials rejected. Original performance retained.');
+  }
+  if(validation?.repair){
+    const fixed=validation.repair.accepted;
+    const problems=validation.repair.before.issues.map(issue=>issue.kind).join(', ');
+    notes.push(fixed?'Repaired and rechecked '+problems+'.':'Correction did not pass. Original curves restored.');
+  }
+  if(quality){
+    for(const item of [...quality.issues,...quality.warnings]){
+      const times=item.beats.slice(0,4).map(i=>join.output_beats[i].toFixed(1)+'s');
+      notes.push('Check for '+item.kind+(times.length?' at '+times.join(', ')+' into the overlap':'')+'.');
+    }
+  }
+  $('quality-note').textContent=notes.join(' ');
+  $('quality-note').hidden=!notes.length;
+  const technique=join?.technique;
+  const performance=technique ? (technique.requested==='auto'?'Auto selected ':'Using ')+technique.label+'. '+technique.reason : '';
+  const match = phrase?.shared_periods?.length
+    ? 'Shared '+phrase.shared_periods.join('/')+'-bar boundary.' : 'No confirmed shared phrase length.';
+  const arrangement = phrase?.sections
+    ? 'Estimated '+phrase.sections.map(row=>row.role).join(' to ')+'. '+match : '';
+  $('join-note').textContent=[old && old.project_revision!==project.revision?'Previous preview available while this revision prepares.':'',join?.stems ? 'Four stems active.' : '',join?.phrase?.bar ? 'V2 bass exchange at bar '+(join.phrase.bar+1)+'.' : '',performance,arrangement,...(join?.warnings || [])].filter(Boolean).join(' ');
   editStatus();
   $('audition').disabled=!old; $('pause').disabled=!playing;
   $('seek').disabled=!old; $('seek').max=old?.previews[open].duration || 0;
   $('undo').disabled=!undo.length; $('redo').disabled=!redo.length;
-  $('diagnostics').textContent=JSON.stringify({scores:join?.scores,attempts:report?.attempts?.filter(a=>a.join===open)},null,2);
+  $('diagnostics').textContent=JSON.stringify({reference:join?.reference,quality,rebalance:validation?.rebalance,repair:validation?.repair,technique,phrase:join?.phrase,scores:join?.scores,attempts:report?.attempts?.filter(a=>a.join===open)},null,2);
   for(const [i,side] of ['a','b'].entries())drawWave(side,(report || old)?.evidence?.[open+i]);
   drawCurve();
 }
@@ -188,6 +303,9 @@ function waveBounds(side,e) {
 }
 function drawWave(side,e) {
   const [ctx,w,h]=surface($(side+'-wave'));
+  const summary=$(side+'-music');
+  summary.hidden=!e?.music;
+  summary.textContent='';
   if(!e?.duration)return;
   const [start,end]=waveBounds(side,e);
   const x=t=>w*(t-start)/(end-start);
@@ -200,6 +318,30 @@ function drawWave(side,e) {
   }
   for(const [list,height,color] of [[e.beats,7,'#555'],[e.downbeats,15,'#b4b4b4']]){
     ctx.fillStyle=color;for(const t of list)if(t>=start&&t<=end)ctx.fillRect(x(t),h-height,1,height);
+  }
+  if(e.music){
+    const periods=e.music.cycles.map(c=>c.bars);
+    summary.textContent='Top band shows estimated vocals. '+(periods.length
+      ? 'Ticks mark recurring '+periods.join('/')+'-bar boundaries.' : 'No clear repeating phrase length.');
+    ctx.fillStyle='#c6f24e';
+    for(const phrase of e.music.vocals){
+      if(phrase.end<start||phrase.start>end)continue;
+      ctx.fillRect(x(phrase.start),0,Math.max(1,x(phrase.end)-x(phrase.start)),3);
+    }
+    let last=-80, previous='';
+    ctx.font='11px sans-serif';
+    for(const row of e.music.bars){
+      if(row.time<start||row.time>end)continue;
+      const left=x(row.time);
+      if(row.periods.length){
+        ctx.fillStyle='#c6f24e';
+        ctx.fillRect(left,h-23,1,23);
+      }
+      if(row.role==='unknown'||previous===row.role||left-last<70||left+65>w)continue;
+      ctx.fillStyle='#fff';
+      ctx.fillText(row.role,left+2,16);
+      last=left;previous=row.role;
+    }
   }
   const field=$(side+'-cue');
   if(field.value!==''){ctx.fillStyle='#c6f24e';ctx.fillRect(x(Number(field.value)),0,2,h);}
@@ -249,7 +391,15 @@ function gridFields() {
   if(audio.getAttribute('src')!==source)audio.setAttribute('src',source);
 }
 function editStatus() {
-  $('edit-note').textContent=draft?.dirty?'Unsaved changes. Save and prepare to use them in the set.':'';
+  const pending=!!draft?.recipePending;
+  $('curve').inert=$('points').inert=pending;
+  $('add-point').disabled=pending;
+  const selected=techniques[project?.engine]?.[$('preset').value.slice(3)];
+  const hint=selected ? selected.hint+' Clear either cue to let V2 search for a compatible position. ' : '';
+  const note=pending
+    ? hint+'Save and prepare to hear the new selection. The curves show the previous preview.'
+    : 'Unsaved changes. Save and prepare to use them in the set.';
+  $('edit-note').textContent=draft?.dirty?note:'';
 }
 async function edit(action,payload) {
   const revision=project.revision;
@@ -321,7 +471,7 @@ $('search').oninput=showLibrary;
 $('projects').onchange=()=>run(()=>load($('projects').value));
 $('mix').onclick=()=>run(()=>queue('auto'));
 $('render').onclick=()=>run(()=>queue('export'));
-$('reorder').onclick=()=>run(()=>queue('reorder'));
+$('reorder').onclick=()=>run(()=>queue('reorder',{energy_goal:$('energy-goal').value}));
 $('cancel').onclick=()=>run(async()=>{const job=active();if(job)await command('cancel',{job_id:job.id});await refresh();});
 $('upload').onchange=()=>run(async()=>{
   const files=[...$('upload').files], added=[]; $('upload').value='';
@@ -340,6 +490,11 @@ $('save').onclick=()=>run(()=>{
   const settings={bars:Number($('bars').value),preset:$('preset').value};
   for(const [id,key] of [['a-cue','a_cue'],['b-cue','b_cue'],['vocal','vocal_ending']])
     if($(id).value!=='')settings[key]=$(id).valueAsNumber;
+  if(settings.preset.startsWith('dj-')){
+    settings.technique=settings.preset.slice(3);
+    delete settings.preset;
+  }
+  if(settings.preset==='v2-auto')delete settings.preset;
   if(draft.automationEdited)settings.automation=draft.automation;
   return edit('transition',{index:open,settings});
 });
@@ -428,13 +583,26 @@ for(const id of ['bars','vocal'])$(id).oninput=()=>{if(draft)draft.dirty=true;ed
 $('preset').oninput=()=>{
   if(!draft)return;
   const a=blank('a'), b=blank('b'), preset=$('preset').value;
-  if(preset==='bass-swap') {
-    a.low=[[0,0],[.45,0],[.55,-24],[1,-24]];
-    b.low=[[0,-24],[.45,-24],[.55,0],[1,0]];
+  draft.recipePending=preset.startsWith('dj-')||['v2-auto','bass-swap','long-eq-blend','drop-swap'].includes(preset);
+  if(draft.recipePending) {
+    draft.automationEdited=false;draft.dirty=true;editStatus();
+    return;
   }
   if(preset==='filter') {
     a.hp=[[0,20],[1,1500]];
     b.lp=[[0,800],[1,20000]];
+  }
+  if(preset==='early-entry') {
+    a.gain=[[0,1],[.25,.85],[.55,.40],[1,0]];
+    b.gain=[[0,0],[.25,.60],[.55,.90],[1,1]];
+  }
+  if(preset==='late-entry') {
+    a.gain=[[0,1],[.45,.95],[.75,.55],[1,0]];
+    b.gain=[[0,0],[.45,.15],[.75,.75],[1,1]];
+  }
+  if(preset==='phrase-handoff') {
+    a.gain=[[0,1],[.33,1],[.67,.15],[1,0]];
+    b.gain=[[0,0],[.33,.12],[.67,.95],[1,1]];
   }
   draft.automation={a,b};draft.dirty=draft.automationEdited=true;showPoints();liveCurves();
 };

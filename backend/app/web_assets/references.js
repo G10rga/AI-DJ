@@ -240,7 +240,8 @@ async function initialize() {
     references.forEach(reference=>select.add(new Option(reference.title,reference.id)));
     select.disabled=!references.length;
     if(!references.length){ $('reference-empty').hidden=false; $('review-count').textContent='No references imported'; message(); return; }
-    await loadReference(references[0].id);
+    const selectedDraft=new URLSearchParams(location.search).get('draft');
+    await loadReference((references.find(r=>r.draft_id===selectedDraft&&selectedDraft)||references[0]).id);
   } catch(error) { message(`${error.message} Use Reload saved reviews to try again.`,true); }
 }
 initialize();

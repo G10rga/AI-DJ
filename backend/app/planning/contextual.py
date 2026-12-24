@@ -65,6 +65,17 @@ def estimate_bpm(timeline):
     return 60/period
 
 
+def local_bpm(timeline, cue, fallback):
+    beats = np.asarray([time for time in timeline['beats']['times'] if abs(time-cue) <= 8])
+    if len(beats) < 12:
+        return fallback
+    indices = np.arange(len(beats))
+    period, intercept = np.polyfit(indices, beats, 1)
+    if period <= 0 or np.max(abs(beats-(period*indices+intercept))) > .035:
+        return fallback
+    return float(60/period)
+
+
 def anchor_evidence(timeline, time):
     phrase = any(abs(t-time) <= .08 for t in timeline['phrase_boundaries']['times'])
     section = any(abs(s['time']-time) <= 2 for s in timeline.get('sections', []))
@@ -87,7 +98,7 @@ def anchor_options(timeline, preferred, count=5):
     return sorted(choices, key=lambda t: (abs(t-preferred), t))[:count]
 
 
-def propose_pair(left, right, *, bpms=None, target_bpm=None, preferred=None, maximum=12):
+def propose_pair(left, right, *, bpms=None, target_bpm=None, preferred=None, maximum=12, use_local_tempo=False):
     if type(maximum) is not int or not 1 <= maximum <= 12:
         raise ValueError('Generate at most twelve candidates per pair')
     records = [left, right]
@@ -105,8 +116,7 @@ def propose_pair(left, right, *, bpms=None, target_bpm=None, preferred=None, max
     except ValueError as exc:
         return {'version': VERSION, 'candidates': [], 'rejections': [{'reason': str(exc)}]}
     durations = [t['duration_seconds'] for t in timelines]
-    ratios = [target/b for b in tempos]
-    side = min(64., *(d/r*.4 for d, r in zip(durations, ratios)))
+    global_tempos, global_target = tempos, target
     preferences = preferred or (durations[0]*.6, durations[1]*.3)
     options = [anchor_options(t, p) for t, p in zip(timelines, preferences)]
     refs = [{'track_id': r['track_id'], 'content_hash': t['content_hash'], 'timeline_id': r['timeline_id'],
@@ -117,6 +127,16 @@ def propose_pair(left, right, *, bpms=None, target_bpm=None, preferred=None, max
     for a in options[0]:
         for b in options[1]:
             anchors = [anchor_evidence(t, time) for t, time in zip(timelines, (a, b))]
+            tempos, target = global_tempos, global_target
+            if use_local_tempo and bpms is None:
+                tempos = [local_bpm(t, cue, bpm)
+                          for t, cue, bpm in zip(timelines, (a, b), global_tempos)]
+                target = target_bpm if target_bpm is not None else math.sqrt(tempos[0]*tempos[1])
+                if any(abs(target/bpm-1) > .06000001 for bpm in tempos):
+                    rejected.append({'anchors': [a,b], 'reason': 'No common local target within the six-percent stretch limit'})
+                    continue
+            ratios = [target/bpm for bpm in tempos]
+            side = min(64., *(d/r*.4 for d, r in zip(durations, ratios)))
             for recipe, (style, bars) in RECIPES.items():
                 overlap = bars*240/target if bars else .04
                 rejection = {'recipe': recipe, 'anchors': [a, b]}
