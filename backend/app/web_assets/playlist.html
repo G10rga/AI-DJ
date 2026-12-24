@@ -8,7 +8,7 @@
   <script type="module" src="/assets/playlist.mjs"></script>
 </head>
 <body>
-  <header class="chrome"><a class="brand" href="/">AI DJ</a><nav aria-label="Workspace"><a href="/playlist" aria-current="page">Playlist</a><a href="/mixes">Saved mixes</a><a href="/compare">Compare</a><a href="/timelines">Timelines</a></nav></header>
+  <header class="chrome"><a class="brand" href="/">AI DJ</a><nav aria-label="Workspace"><a href="/playlist" aria-current="page">Playlist</a><a href="/mixes">Saved mixes</a><a href="/compare">Compare</a><a href="/timelines">Timelines</a><a href="/studio">V2 Learning Studio</a></nav></header>
   <main>
     <aside>
       <div class="row"><h2>Library</h2><label class="button upload">Upload<input id="upload" type="file" accept="audio/*,.flac,.aiff" multiple></label></div>
@@ -19,26 +19,32 @@
     <section class="workspace">
       <div class="hero">
         <div><h1>Playlist studio</h1><p>Put your songs in order. Mix them into one continuous set.</p></div>
-        <div class="row"><button id="reorder">Smart Reorder</button><button id="mix" class="primary">Mix</button></div>
+        <div class="row actions"><label>Energy goal<select id="energy-goal"><option value="arc">Warm up, peak, then ease off</option></select></label><button id="reorder">Smart Reorder</button><button id="mix" class="primary">Mix</button></div>
       </div>
-      <div class="row title"><label>Playlist name<input id="name" maxlength="160" value="Untitled playlist"></label><span id="count"></span></div>
+      <div class="row title"><label>Playlist name<input id="name" maxlength="160" value="Untitled playlist"></label><label>Mix engine<select id="engine"><option value="classic">Classic</option><option value="v2">AI-DJ V2 &middot; experimental</option><option value="v2-stems">AI-DJ V2 &middot; four stems</option></select></label><span id="count"></span></div>
+      <div id="reference-options" hidden>
+        <label>DJ cue ranking<select id="reference-model"><option value="">Standard V2</option></select></label>
+        <p class="meta" id="reference-note"></p>
+        <a href="/learning">Train from included reviews</a>
+      </div>
       <p id="status" role="status" aria-live="polite"></p>
       <progress id="progress" max="1" hidden></progress>
       <button id="cancel" hidden>Cancel job</button>
-      <div id="suggestion" class="row" hidden></div>
+      <section id="suggestion" class="panel" aria-label="Suggested order" hidden></section>
       <ol id="tracks" class="tracks"></ol>
       <section id="transition" class="panel" hidden>
         <div class="row spread"><h2 id="join-title">Transition</h2><div class="row"><button id="undo">Undo</button><button id="redo">Redo</button><button id="reset">Reset to Auto</button></div></div>
         <p id="join-note"></p>
+        <p id="quality-note" role="status" hidden></p>
         <p id="edit-note" role="status"></p>
         <label>Waveform view<select id="wave-zoom"><option value="0">Full songs</option><option value="60">60 seconds around cues</option><option value="16">16 seconds around cues</option></select></label>
         <div class="decks">
-          <section><h3 id="a-name"></h3><canvas id="a-wave" aria-label="Outgoing source waveform"></canvas><label>Outgoing cue (seconds)<input id="a-cue" type="number" min="0" step=".001"></label></section>
-          <section><h3 id="b-name"></h3><canvas id="b-wave" aria-label="Incoming source waveform"></canvas><label>Incoming cue (seconds)<input id="b-cue" type="number" min="0" step=".001"></label></section>
+          <section><h3 id="a-name"></h3><canvas id="a-wave" aria-label="Outgoing source waveform"></canvas><p class="meta" id="a-music" hidden></p><label>Outgoing cue (seconds)<input id="a-cue" type="number" min="0" step=".001"></label></section>
+          <section><h3 id="b-name"></h3><canvas id="b-wave" aria-label="Incoming source waveform"></canvas><p class="meta" id="b-music" hidden></p><label>Incoming cue (seconds)<input id="b-cue" type="number" min="0" step=".001"></label></section>
         </div>
         <div class="row">
           <label>Overlap<select id="bars"><option>2</option><option>4</option><option selected>8</option><option>16</option><option>32</option></select></label>
-          <label>Preset<select id="preset"><option value="blend">Gradual blend</option><option value="bass-swap">Bass swap</option><option value="filter">Filter blend</option><option value="early-entry">Early entry</option><option value="late-entry">Late entry</option><option value="phrase-handoff">Phrase handoff</option><option value="long-eq-blend">Long EQ blend</option><option value="drop-swap">Drop swap</option></select></label>
+          <label>Mix technique<select id="preset"><option value="blend">Gradual blend</option><option value="bass-swap">Bass swap</option><option value="filter">Filter blend</option><option value="early-entry">Early entry</option><option value="late-entry">Late entry</option><option value="phrase-handoff">Phrase handoff</option><option value="long-eq-blend">Long EQ blend</option><option value="drop-swap">Drop swap</option></select></label>
           <label>Outgoing vocal ends (seconds)<input id="vocal" type="number" min="0" step=".001"></label>
           <button id="save">Save and prepare</button>
         </div>
@@ -62,7 +68,7 @@
         </details>
         <details><summary>Candidate and timing details</summary><pre id="diagnostics"></pre></details>
       </section>
-      <section id="export" class="panel"><div class="row spread"><h2>Full set</h2><button id="render">Render MP3 and WAV</button></div><p id="export-note"></p><audio id="full-audio" controls preload="none" hidden></audio><div id="downloads" class="row"></div></section>
+      <section id="export" class="panel"><div class="row spread"><h2>Full set</h2><button id="render">Render MP3 and WAV</button></div><p id="export-note"></p><p id="sequence" class="meta" hidden></p><audio id="full-audio" controls preload="none" hidden></audio><div id="downloads" class="row"></div></section>
     </section>
   </main>
 </body>

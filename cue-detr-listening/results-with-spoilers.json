@@ -1,0 +1,644 @@
+{
+  "source_model": "caca89a",
+  "checkpoint_sha256": "195b80f5c94e4b424b417a7c04e0aac238082c584ddcb65d01be8a97c69cadd3",
+  "config_sha256": "f83ea58534fb101f52f4cd6ca35a6daa978c8414e629f8483f2665f02f574077",
+  "listening_choices": null,
+  "pairs": {
+    "pasilda-gadjo": {
+      "baseline_job": "e08eec21930b4d4aaf8fbba9772aacc2",
+      "source_hashes": [
+        "123db090c66091f485a74aa55a7a3aab851fd8df8c944f9231618e1045187608",
+        "8efe6700689496ba5800e99a8b71589bc6de8878c7f082fbfde6551324c34edc"
+      ],
+      "preset": "early-entry",
+      "bars": 4,
+      "candidate_model_cues": [
+        {
+          "seconds": 131.2391836734694,
+          "score": 0.5423471331596375,
+          "applied_seconds": 131.14,
+          "snap_seconds": -0.09918367346941181
+        },
+        {
+          "seconds": 0.06965986394557823,
+          "score": 0.7074660658836365,
+          "applied_seconds": 0.94,
+          "snap_seconds": 0.8703401360544217
+        }
+      ],
+      "sensitivity": 0.7,
+      "loudness_gap_lu": 0.010000000000001563,
+      "level_check_passed": true,
+      "versions": {
+        "A": {
+          "source": "cue-detr",
+          "plan_id": "20c930c823d4626c2d5f866f8fda21e597774ba5ab7029a91b43dcc8b7816b89",
+          "cues_seconds": [
+            131.14,
+            0.94
+          ],
+          "overlap_seconds": 7.510263671875016,
+          "timing": {
+            "version": "playlist-variable-map-timing-1",
+            "plan_id": "20c930c823d4626c2d5f866f8fda21e597774ba5ab7029a91b43dcc8b7816b89",
+            "prepared_hashes": [
+              "2af7b72f160de22a185d1ef4e3ed5a1a47f2f6532ef7ad00ffc83954e054bd5e",
+              "872b06ff1d6479517afda82705267017c8a690625e049b61ea410c96d4ddea53"
+            ],
+            "joins": [
+              {
+                "join": 0,
+                "candidate_id": "adc05896e8f43dec5c3c679a",
+                "checks": [
+                  {
+                    "side": "a",
+                    "stage": "original",
+                    "kind": "beats",
+                    "status": "aligned",
+                    "matched_fraction": 1.0,
+                    "extra_markers": 0,
+                    "median_offset_seconds": -2.842170943040401e-14,
+                    "tolerance_seconds": 0.035,
+                    "reason": null
+                  },
+                  {
+                    "side": "a",
+                    "stage": "prepared",
+                    "kind": "beats",
+                    "status": "aligned",
+                    "matched_fraction": 1.0,
+                    "extra_markers": 0,
+                    "median_offset_seconds": -0.00023925781249900524,
+                    "tolerance_seconds": 0.035,
+                    "reason": null
+                  },
+                  {
+                    "side": "a",
+                    "stage": "original",
+                    "kind": "downbeats",
+                    "status": "aligned",
+                    "matched_fraction": 1.0,
+                    "extra_markers": 0,
+                    "median_offset_seconds": 0.0,
+                    "tolerance_seconds": 0.035,
+                    "reason": null
+                  },
+                  {
+                    "side": "a",
+                    "stage": "prepared",
+                    "kind": "downbeats",
+                    "status": "aligned",
+                    "matched_fraction": 1.0,
+                    "extra_markers": 0,
+                    "median_offset_seconds": 0.001369628906239484,
+                    "tolerance_seconds": 0.035,
+                    "reason": null
+                  },
+                  {
+                    "side": "b",
+                    "stage": "original",
+                    "kind": "beats",
+                    "status": "aligned",
+                    "matched_fraction": 1.0,
+                    "extra_markers": 0,
+                    "median_offset_seconds": -2.6645352591003757e-15,
+                    "tolerance_seconds": 0.035,
+                    "reason": null
+                  },
+                  {
+                    "side": "b",
+                    "stage": "prepared",
+                    "kind": "beats",
+                    "status": "aligned",
+                    "matched_fraction": 1.0,
+                    "extra_markers": 0,
+                    "median_offset_seconds": 5.737304686359579e-05,
+                    "tolerance_seconds": 0.035,
+                    "reason": null
+                  },
+                  {
+                    "side": "b",
+                    "stage": "original",
+                    "kind": "downbeats",
+                    "status": "uncertain",
+                    "matched_fraction": 1.0,
+                    "extra_markers": 3,
+                    "median_offset_seconds": -1.7763568394002505e-15,
+                    "tolerance_seconds": 0.035,
+                    "reason": "Detector reports both full and half bars; confirm bar phase"
+                  },
+                  {
+                    "side": "b",
+                    "stage": "prepared",
+                    "kind": "downbeats",
+                    "status": "uncertain",
+                    "matched_fraction": 1.0,
+                    "extra_markers": 1,
+                    "median_offset_seconds": -0.003955078125018385,
+                    "tolerance_seconds": 0.035,
+                    "reason": "Detector reports both full and half bars; confirm bar phase"
+                  }
+                ],
+                "status": "uncertain"
+              }
+            ],
+            "status": "uncertain"
+          },
+          "encoding": {
+            "version": "encoded-waveform-timebase-1",
+            "status": "aligned",
+            "maximum_lag_seconds": 0.001,
+            "minimum_similarity": 0.98,
+            "windows": [
+              {
+                "start_seconds": 8.244868164062492,
+                "duration_seconds": 2.0,
+                "lag_seconds": 0.0,
+                "zero_lag_similarity": 0.9993590017751863
+              },
+              {
+                "start_seconds": 10.244868164062492,
+                "duration_seconds": 2.0,
+                "lag_seconds": 0.0,
+                "zero_lag_similarity": 0.9993577824594916
+              },
+              {
+                "start_seconds": 12.244868164062492,
+                "duration_seconds": 2.0,
+                "lag_seconds": 0.0,
+                "zero_lag_similarity": 0.9996201996639775
+              },
+              {
+                "start_seconds": 14.244868164062492,
+                "duration_seconds": 1.5102721088435374,
+                "lag_seconds": 0.0,
+                "zero_lag_similarity": 0.9998612306096395
+              }
+            ]
+          },
+          "file": "pasilda-gadjo-A.mp3",
+          "sha256": "0d331dd48399cd7f2d6af671795bf42e5ff5988812e64bb920a7668dfb241d2a",
+          "integrated_lufs": -19.99,
+          "true_peak_dbtp": -7.37
+        },
+        "B": {
+          "source": "baseline",
+          "plan_id": "d0899bf6f0c1646367e24494e0709ecdb3ddc4e6ee6b7c4f390ce365e5972b67",
+          "cues_seconds": [
+            199.2,
+            35.36
+          ],
+          "overlap_seconds": 7.493773193359386,
+          "timing": {
+            "version": "playlist-variable-map-timing-1",
+            "plan_id": "d0899bf6f0c1646367e24494e0709ecdb3ddc4e6ee6b7c4f390ce365e5972b67",
+            "prepared_hashes": [
+              "de2fb566e58d2a1e64ae6fec07e75be5fe43629185135232debc6042ce014045",
+              "448a88655afa1288c424d90fb8d652b52232eeb915928d4f866a9c5586ed920c"
+            ],
+            "joins": [
+              {
+                "join": 0,
+                "candidate_id": "4f4c4690fe696fdbd686494a",
+                "checks": [
+                  {
+                    "side": "a",
+                    "stage": "original",
+                    "kind": "beats",
+                    "status": "aligned",
+                    "matched_fraction": 1.0,
+                    "extra_markers": 0,
+                    "median_offset_seconds": -2.842170943040401e-14,
+                    "tolerance_seconds": 0.035,
+                    "reason": null
+                  },
+                  {
+                    "side": "a",
+                    "stage": "prepared",
+                    "kind": "beats",
+                    "status": "aligned",
+                    "matched_fraction": 1.0,
+                    "extra_markers": 0,
+                    "median_offset_seconds": 0.004350585937473284,
+                    "tolerance_seconds": 0.035,
+                    "reason": null
+                  },
+                  {
+                    "side": "a",
+                    "stage": "original",
+                    "kind": "downbeats",
+                    "status": "aligned",
+                    "matched_fraction": 1.0,
+                    "extra_markers": 0,
+                    "median_offset_seconds": -2.842170943040401e-14,
+                    "tolerance_seconds": 0.035,
+                    "reason": null
+                  },
+                  {
+                    "side": "a",
+                    "stage": "prepared",
+                    "kind": "downbeats",
+                    "status": "aligned",
+                    "matched_fraction": 1.0,
+                    "extra_markers": 0,
+                    "median_offset_seconds": 0.0004943847656058153,
+                    "tolerance_seconds": 0.035,
+                    "reason": null
+                  },
+                  {
+                    "side": "b",
+                    "stage": "original",
+                    "kind": "beats",
+                    "status": "aligned",
+                    "matched_fraction": 1.0,
+                    "extra_markers": 0,
+                    "median_offset_seconds": 0.0,
+                    "tolerance_seconds": 0.035,
+                    "reason": null
+                  },
+                  {
+                    "side": "b",
+                    "stage": "prepared",
+                    "kind": "beats",
+                    "status": "aligned",
+                    "matched_fraction": 1.0,
+                    "extra_markers": 0,
+                    "median_offset_seconds": 0.0004943847656067035,
+                    "tolerance_seconds": 0.035,
+                    "reason": null
+                  },
+                  {
+                    "side": "b",
+                    "stage": "original",
+                    "kind": "downbeats",
+                    "status": "aligned",
+                    "matched_fraction": 1.0,
+                    "extra_markers": 0,
+                    "median_offset_seconds": 3.552713678800501e-15,
+                    "tolerance_seconds": 0.035,
+                    "reason": null
+                  },
+                  {
+                    "side": "b",
+                    "stage": "prepared",
+                    "kind": "downbeats",
+                    "status": "aligned",
+                    "matched_fraction": 1.0,
+                    "extra_markers": 0,
+                    "median_offset_seconds": -0.004830322265624076,
+                    "tolerance_seconds": 0.035,
+                    "reason": null
+                  }
+                ],
+                "status": "aligned"
+              }
+            ],
+            "status": "aligned"
+          },
+          "encoding": {
+            "version": "encoded-waveform-timebase-1",
+            "status": "aligned",
+            "maximum_lag_seconds": 0.001,
+            "minimum_similarity": 0.98,
+            "windows": [
+              {
+                "start_seconds": 8.253113403320306,
+                "duration_seconds": 2.0,
+                "lag_seconds": 0.0,
+                "zero_lag_similarity": 0.9985955392614366
+              },
+              {
+                "start_seconds": 10.253113403320306,
+                "duration_seconds": 2.0,
+                "lag_seconds": 0.0,
+                "zero_lag_similarity": 0.9991967997657162
+              },
+              {
+                "start_seconds": 12.253113403320306,
+                "duration_seconds": 2.0,
+                "lag_seconds": 0.0,
+                "zero_lag_similarity": 0.9991952719677866
+              },
+              {
+                "start_seconds": 14.253113403320306,
+                "duration_seconds": 1.493764172335601,
+                "lag_seconds": 0.0,
+                "zero_lag_similarity": 0.9992211973647472
+              }
+            ]
+          },
+          "file": "pasilda-gadjo-B.mp3",
+          "sha256": "a423a13def3b3bcfa51b34d981675383cde59d24a7109ab9c5afd689e73f8e1a",
+          "integrated_lufs": -20.0,
+          "true_peak_dbtp": -9.42
+        }
+      }
+    },
+    "armand-gaskin": {
+      "baseline_job": "e1ed461f034a4358b04c32c592da8d02",
+      "source_hashes": [
+        "1292c00e55a9b127d7b959e2167556d72b5d024eb8708dbf54752d1a7686c230",
+        "a6ad83803a54b44ee280b5ad824c8476965418c5a7ea9a9a73c87cbeed5c39d3"
+      ],
+      "preset": "drop-swap",
+      "bars": 2,
+      "candidate_model_cues": [
+        {
+          "seconds": 151.02258503401362,
+          "score": 0.5135840177536011,
+          "applied_seconds": 151.06,
+          "snap_seconds": 0.03741496598638605
+        },
+        {
+          "seconds": 29.512562358276643,
+          "score": 0.5592314600944519,
+          "applied_seconds": 29.54,
+          "snap_seconds": 0.027437641723356165
+        }
+      ],
+      "sensitivity": 0.7,
+      "loudness_gap_lu": 0.0,
+      "level_check_passed": true,
+      "versions": {
+        "A": {
+          "source": "baseline",
+          "plan_id": "1409dd81be851ab71a73fb1256acbd2d742bda8e9f30583a5af74adf343bdd9e",
+          "cues_seconds": [
+            119.18,
+            127.38
+          ],
+          "overlap_seconds": 3.7320898437499883,
+          "timing": {
+            "version": "playlist-variable-map-timing-1",
+            "plan_id": "1409dd81be851ab71a73fb1256acbd2d742bda8e9f30583a5af74adf343bdd9e",
+            "prepared_hashes": [
+              "3781564c582941410e12b86d8e2682d3dec182fbcaebaa5026f296d2a2ed6ca9",
+              "6e1f6cadfbc01c4d0aab08bc671e600d798464fbf03e0936e9c0714555650af0"
+            ],
+            "joins": [
+              {
+                "join": 0,
+                "candidate_id": "617cfb663d4059db5c768df7",
+                "checks": [
+                  {
+                    "side": "a",
+                    "stage": "original",
+                    "kind": "beats",
+                    "status": "aligned",
+                    "matched_fraction": 1.0,
+                    "extra_markers": 0,
+                    "median_offset_seconds": 1.4210854715202004e-14,
+                    "tolerance_seconds": 0.035,
+                    "reason": null
+                  },
+                  {
+                    "side": "a",
+                    "stage": "prepared",
+                    "kind": "beats",
+                    "status": "aligned",
+                    "matched_fraction": 1.0,
+                    "extra_markers": 0,
+                    "median_offset_seconds": 7.105427357601002e-15,
+                    "tolerance_seconds": 0.035,
+                    "reason": null
+                  },
+                  {
+                    "side": "a",
+                    "stage": "original",
+                    "kind": "downbeats",
+                    "status": "aligned",
+                    "matched_fraction": 1.0,
+                    "extra_markers": 0,
+                    "median_offset_seconds": -0.01917602539062102,
+                    "tolerance_seconds": 0.035,
+                    "reason": null
+                  },
+                  {
+                    "side": "a",
+                    "stage": "prepared",
+                    "kind": "downbeats",
+                    "status": "aligned",
+                    "matched_fraction": 1.0,
+                    "extra_markers": 0,
+                    "median_offset_seconds": -0.011865234374994316,
+                    "tolerance_seconds": 0.035,
+                    "reason": null
+                  },
+                  {
+                    "side": "b",
+                    "stage": "original",
+                    "kind": "beats",
+                    "status": "aligned",
+                    "matched_fraction": 1.0,
+                    "extra_markers": 0,
+                    "median_offset_seconds": -1.1102230246251565e-15,
+                    "tolerance_seconds": 0.035,
+                    "reason": null
+                  },
+                  {
+                    "side": "b",
+                    "stage": "prepared",
+                    "kind": "beats",
+                    "status": "aligned",
+                    "matched_fraction": 1.0,
+                    "extra_markers": 0,
+                    "median_offset_seconds": 8.43769498715119e-15,
+                    "tolerance_seconds": 0.035,
+                    "reason": null
+                  },
+                  {
+                    "side": "b",
+                    "stage": "original",
+                    "kind": "downbeats",
+                    "status": "aligned",
+                    "matched_fraction": 1.0,
+                    "extra_markers": 0,
+                    "median_offset_seconds": 5.551115123125783e-15,
+                    "tolerance_seconds": 0.035,
+                    "reason": null
+                  },
+                  {
+                    "side": "b",
+                    "stage": "prepared",
+                    "kind": "downbeats",
+                    "status": "aligned",
+                    "matched_fraction": 1.0,
+                    "extra_markers": 0,
+                    "median_offset_seconds": 0.008134765625006146,
+                    "tolerance_seconds": 0.035,
+                    "reason": null
+                  }
+                ],
+                "status": "aligned"
+              }
+            ],
+            "status": "aligned"
+          },
+          "encoding": {
+            "version": "encoded-waveform-timebase-1",
+            "status": "aligned",
+            "maximum_lag_seconds": 0.001,
+            "minimum_similarity": 0.98,
+            "windows": [
+              {
+                "start_seconds": 10.133955078125005,
+                "duration_seconds": 2.0,
+                "lag_seconds": 0.0,
+                "zero_lag_similarity": 0.9971929955917043
+              },
+              {
+                "start_seconds": 12.133955078125005,
+                "duration_seconds": 1.7320861678004535,
+                "lag_seconds": 0.0,
+                "zero_lag_similarity": 0.9997528845476727
+              }
+            ]
+          },
+          "file": "armand-gaskin-A.mp3",
+          "sha256": "8c86e1b8853d5d7048900599adb0f2cfc49c2c07b883c7d76c86cf285609e1f4",
+          "integrated_lufs": -19.99,
+          "true_peak_dbtp": -12.27
+        },
+        "B": {
+          "source": "cue-detr",
+          "plan_id": "221922d782fb292a1d6d3186c68ca4141e4d36df03814e1457cdbbd43696eecf",
+          "cues_seconds": [
+            151.06,
+            29.54
+          ],
+          "overlap_seconds": 3.7148828125000026,
+          "timing": {
+            "version": "playlist-variable-map-timing-1",
+            "plan_id": "221922d782fb292a1d6d3186c68ca4141e4d36df03814e1457cdbbd43696eecf",
+            "prepared_hashes": [
+              "73d4f505142e86ccc27fea4feb42ec665485cfd3b240571e34eb4114e5d85993",
+              "19e3046048a45442a096c5c7e76860b08db258bd80c0c427a5fda74cefd1a494"
+            ],
+            "joins": [
+              {
+                "join": 0,
+                "candidate_id": "e422865f12791350307d8ae3",
+                "checks": [
+                  {
+                    "side": "a",
+                    "stage": "original",
+                    "kind": "beats",
+                    "status": "aligned",
+                    "matched_fraction": 1.0,
+                    "extra_markers": 0,
+                    "median_offset_seconds": 0.0,
+                    "tolerance_seconds": 0.035,
+                    "reason": null
+                  },
+                  {
+                    "side": "a",
+                    "stage": "prepared",
+                    "kind": "beats",
+                    "status": "aligned",
+                    "matched_fraction": 1.0,
+                    "extra_markers": 0,
+                    "median_offset_seconds": -0.010244140625005116,
+                    "tolerance_seconds": 0.035,
+                    "reason": null
+                  },
+                  {
+                    "side": "a",
+                    "stage": "original",
+                    "kind": "downbeats",
+                    "status": "aligned",
+                    "matched_fraction": 1.0,
+                    "extra_markers": 0,
+                    "median_offset_seconds": 0.0,
+                    "tolerance_seconds": 0.035,
+                    "reason": null
+                  },
+                  {
+                    "side": "a",
+                    "stage": "prepared",
+                    "kind": "downbeats",
+                    "status": "aligned",
+                    "matched_fraction": 1.0,
+                    "extra_markers": 0,
+                    "median_offset_seconds": -0.019999999999999574,
+                    "tolerance_seconds": 0.035,
+                    "reason": null
+                  },
+                  {
+                    "side": "b",
+                    "stage": "original",
+                    "kind": "beats",
+                    "status": "aligned",
+                    "matched_fraction": 1.0,
+                    "extra_markers": 0,
+                    "median_offset_seconds": -6.661338147750939e-15,
+                    "tolerance_seconds": 0.035,
+                    "reason": null
+                  },
+                  {
+                    "side": "b",
+                    "stage": "prepared",
+                    "kind": "beats",
+                    "status": "aligned",
+                    "matched_fraction": 1.0,
+                    "extra_markers": 0,
+                    "median_offset_seconds": 0.0016210937499976374,
+                    "tolerance_seconds": 0.035,
+                    "reason": null
+                  },
+                  {
+                    "side": "b",
+                    "stage": "original",
+                    "kind": "downbeats",
+                    "status": "aligned",
+                    "matched_fraction": 1.0,
+                    "extra_markers": 0,
+                    "median_offset_seconds": -6.661338147750939e-15,
+                    "tolerance_seconds": 0.035,
+                    "reason": null
+                  },
+                  {
+                    "side": "b",
+                    "stage": "prepared",
+                    "kind": "downbeats",
+                    "status": "aligned",
+                    "matched_fraction": 1.0,
+                    "extra_markers": 0,
+                    "median_offset_seconds": 0.0,
+                    "tolerance_seconds": 0.035,
+                    "reason": null
+                  }
+                ],
+                "status": "aligned"
+              }
+            ],
+            "status": "aligned"
+          },
+          "encoding": {
+            "version": "encoded-waveform-timebase-1",
+            "status": "aligned",
+            "maximum_lag_seconds": 0.001,
+            "minimum_similarity": 0.98,
+            "windows": [
+              {
+                "start_seconds": 10.14255859375,
+                "duration_seconds": 2.0,
+                "lag_seconds": 0.0,
+                "zero_lag_similarity": 0.9988703293521616
+              },
+              {
+                "start_seconds": 12.14255859375,
+                "duration_seconds": 1.714875283446712,
+                "lag_seconds": 0.0,
+                "zero_lag_similarity": 0.9993149660844439
+              }
+            ]
+          },
+          "file": "armand-gaskin-B.mp3",
+          "sha256": "2fbaea3899a22438c89c05d91a7806d179124c93b67cf205af28da2a69192d0a",
+          "integrated_lufs": -19.99,
+          "true_peak_dbtp": -11.81
+        }
+      }
+    }
+  }
+}

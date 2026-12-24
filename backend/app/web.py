@@ -41,6 +41,12 @@ def create_app(settings=None):
     app = FastAPI(title='AI-DJ local mixing', docs_url=None, redoc_url=None, lifespan=lifespan)
     from .playlist.api import router as playlist_router
     app.include_router(playlist_router(workflow))
+    from .playlist.studio import router as studio_router
+    app.include_router(studio_router(workflow))
+
+    @app.get('/studio')
+    def studio_page():
+        return FileResponse(ASSETS/'studio.html')
     app.add_middleware(TrustedHostMiddleware, allowed_hosts=['127.0.0.1', 'localhost', '[::1]'])
 
     @app.middleware('http')

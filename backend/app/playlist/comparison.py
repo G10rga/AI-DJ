@@ -19,6 +19,8 @@ def playlist_result(workflow, identity):
     job = workflow.job(identity, internal=True)
     result = job['result'] or {}
     plan = result.get('plan') or {}
+    if plan.get('separation'):
+        raise ValueError('Four-stem decks cannot serve as a plain stereo comparison baseline')
     if (job['kind'] != 'playlist' or job['status'] != 'succeeded'
             or plan.get('validation', {}).get('status') != 'aligned'
             or len(result.get('previews', [])) != 1 or len(plan.get('joins', [])) != 1):

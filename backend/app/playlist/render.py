@@ -127,7 +127,7 @@ def timing(plan, paths, sources, settings, work):
     return audit
 
 
-def mix(plan, paths, settings, work, live=lambda: True):
+def mix(plan, paths, settings, work, live=lambda: True, *, capture=None):
     total = round(plan['duration']*RATE)
     disk = work/'mix.f32'; buffer = np.memmap(disk, mode='w+', dtype='float32', shape=(total, 2))
     buffer[:] = 0
@@ -135,6 +135,8 @@ def mix(plan, paths, settings, work, live=lambda: True):
         if not live(): raise ValueError('Cancelled or superseded')
         processed = work/f'processed-{i}.wav'
         apply_dsp(path, processed, segments(plan, i), work, settings)
+        if capture:
+            capture(i, processed)
         offset = round(track['start']*RATE)
         with sf.SoundFile(processed) as source:
             for block in source.blocks(blocksize=65536, dtype='float32', always_2d=True):
@@ -169,7 +171,7 @@ def normalize(source, output, settings):
     return stats
 
 
-def artifacts(plan, paths, sources, settings, work, directory, export=False, live=lambda: True, draft=False):
+def artifacts(plan, paths, sources, settings, work, directory, export=False, live=lambda: True, draft=False, mixed=None):
     directory.mkdir(parents=True, exist_ok=True)
     result = []; previews = []
     def add(path, name):
@@ -201,7 +203,7 @@ def artifacts(plan, paths, sources, settings, work, directory, export=False, liv
         previews.append(preview)
     if not (export or draft):
         return {'artifacts': result, 'previews': previews, 'encoded_timing': []}
-    mixed = mix(plan, paths, settings, work, live)
+    if mixed is None: mixed = mix(plan, paths, settings, work, live)
     if draft:
         mp3 = directory/'draft.mp3'
         run_audio([settings.ffmpeg, '-v', 'error', '-nostdin', '-y', '-i', str(mixed),

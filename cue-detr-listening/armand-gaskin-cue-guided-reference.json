@@ -1,0 +1,17 @@
+{
+  "reference_job": "dcc174d810e045178f50f661d31e3d18",
+  "plan_id": "7725f0ce56e25c6adf20e856354dcdf7d96a33ef3ccaf0f58df35402a1f32a83",
+  "review_revision": 3,
+  "source_render_sha256": "80ae5f7b94ab5e1835a9a0d445125383d97fbb66b3c7cccd7899081e9e22859e",
+  "excerpt_sha256": "5c5f187769e6cec641cc0df450318dfea39a573ce6b3cfc4d5db53a49249c207",
+  "source_window_seconds": [
+    96.21739224590473,
+    139.4026086485249
+  ],
+  "excerpt_markers_seconds": {
+    "entry_seconds": 10.0,
+    "fade_start_seconds": 25.747,
+    "end_seconds": 33.185
+  },
+  "reference_listening_acceptance": null
+}

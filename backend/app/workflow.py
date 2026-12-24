@@ -46,7 +46,7 @@ class Workflow:
                 'can_train':len(exported['examples'])>=2,
                 'review_fingerprint':hashlib.sha256(canonical(exported).encode()).hexdigest()}
 
-    def enqueue_train(self,draft_id):
+    def training_snapshot(self,draft_id):
         exported=self.training_export(draft_id)
         if len(exported['examples'])<2:
             raise ValueError('Include at least two completed listening reviews before training')
@@ -58,7 +58,10 @@ class Workflow:
                 row['sources'].append(next(s for s in imported['tracks'][position]['sources']
                                            if s['content_hash']==row['decision'][key]))
         exported['review_fingerprint']=fingerprint
-        return self.enqueue('train',{'draft_id':draft_id,'snapshot':exported})
+        return exported
+
+    def enqueue_train(self,draft_id):
+        return self.enqueue('train',{'draft_id':draft_id,'snapshot':self.training_snapshot(draft_id)})
 
     def analysis_state(self, draft_id):
         from .transition_analysis import VERSION

@@ -1,0 +1,27 @@
+{
+  "statement": "i listened to both pairs and they ware both bad",
+  "judgment_scope": "Both pair auditions were judged bad. No preferred version or defect was specified.",
+  "pair_auditions": {
+    "pasilda-gadjo": {
+      "A": {
+        "file": "pasilda-gadjo-A.mp3",
+        "sha256": "0d331dd48399cd7f2d6af671795bf42e5ff5988812e64bb920a7668dfb241d2a"
+      },
+      "B": {
+        "file": "pasilda-gadjo-B.mp3",
+        "sha256": "a423a13def3b3bcfa51b34d981675383cde59d24a7109ab9c5afd689e73f8e1a"
+      }
+    },
+    "armand-gaskin": {
+      "A": {
+        "file": "armand-gaskin-A.mp3",
+        "sha256": "8c86e1b8853d5d7048900599adb0f2cfc49c2c07b883c7d76c86cf285609e1f4"
+      },
+      "B": {
+        "file": "armand-gaskin-B.mp3",
+        "sha256": "2fbaea3899a22438c89c05d91a7806d179124c93b67cf205af28da2a69192d0a"
+      }
+    }
+  },
+  "experiment_report_sha256": "98e8dc474ae7e19fef83c8304aece08f43d84993ef82f5e40e53381c4871dadf"
+}

@@ -203,6 +203,20 @@ class PlaylistTests(unittest.TestCase):
             base = '/api/v1/mix-projects'
             track = client.get(base).json()['library'][0]['id']
             project = client.post(base,json={'track_ids':[track,track]}).json()
+            self.assertEqual(project['engine'], 'classic')
+            v2 = client.post(base,json={'track_ids':[track,track], 'engine':'v2'}).json()
+            self.assertEqual(client.get(base+'/'+v2['id']).json()['engine'], 'v2')
+            self.assertEqual(client.post(base,json={'track_ids':[track], 'engine':'other'}).status_code,422)
+            catalog = client.get(base).json()['techniques']
+            self.assertIn('percussion', catalog['v2-stems'])
+            self.assertNotIn('percussion', catalog['v2'])
+            edit = dict(index=0, expected_revision=1, settings=dict(technique='progressive'))
+            self.assertEqual(client.post(base+'/'+project['id']+'/transition', json=edit).status_code, 422)
+            transition = base+'/'+v2['id']+'/transition'
+            saved = client.post(transition, json=edit).json()
+            self.assertEqual(saved['transitions']['0'], edit['settings'])
+            edit.update(expected_revision=2, settings=dict(technique='percussion'))
+            self.assertEqual(client.post(transition, json=edit).status_code, 422)
             url = base+'/'+project['id']
             original = client.get(url+'/source/0?revision=1', headers={'Range':'bytes=0-4'})
             self.assertEqual(original.status_code,206)

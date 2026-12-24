@@ -271,7 +271,7 @@ def recipe_variants(presets, output, edit):
             yield preset, beat, automation(preset, phase, ramp)
 
 
-def candidates(a, b, edit=None, *, expand=False):
+def candidates(a, b, edit=None, *, expand=False, contexts=None):
     edit = edit or {}; options = []
     ab, bb = np.array(a['beats']), np.array(b['beats'])
     downbeat_indices = []
@@ -295,6 +295,12 @@ def candidates(a, b, edit=None, *, expand=False):
             feature_starts = lookup[side]['features']
             sampled.update(sorted(set(indices)-sampled,
                                   key=lambda i: (-rank(e, feature_starts, beats[i]), i))[:6])
+            if contexts:
+                context = contexts[side]
+                def support(i):
+                    row = context.at(beats[i])
+                    return (.5*bool(row['periods']) + row['strength'], -i)
+                sampled.update(sorted(set(indices)-sampled, key=support, reverse=True)[:4])
             indices = sorted(sampled)
         return [(i, float(beats[i])) for i in indices]
     lookup = [{key: [row['start'] for row in e[key]] for key in ('features', 'vocals')} for e in (a, b)]
@@ -422,15 +428,30 @@ def costs(a, b, c, lookup=None):
         omitted=((a['duration']-c['a_end'])/a['duration']+c['b_cue']/b['duration'])/2).items()}
 
 
-def joint_plan(evidences, edits=None, excluded=None, pools=None, diagnostic=None):
+def joint_plan(evidences, edits=None, excluded=None, pools=None, diagnostic=None, *, engine='classic', failed_windows=None, reference_tips=None):
+    propose = candidates
+    if engine in ('v2', 'v2-stems'):
+        from .v2 import propose, WEIGHTS as v2_weights
+        if engine == 'v2-stems':
+            from .v2 import propose_stems as propose
+    elif engine != 'classic':
+        raise ValueError('Unknown playlist engine')
     edits = edits or {}; excluded = excluded or {}; diagnostic = diagnostic or {}
     pools = pools if pools is not None else {}
     pairs = list(zip(evidences, evidences[1:]))
 
+    if reference_tips is not None:
+        from .learning import rerank, WEIGHT
+        if engine == 'classic' or len(reference_tips) != len(pairs):
+            raise ValueError('Reference recommendations must match the V2 playlist')
+
     def options(i, expand):
-        key = (i, expand)
+        use_model = reference_tips is not None and not edits.get(str(i))
+        key = (i, expand, digest(reference_tips[i])) if use_model else (i, expand)
         if key not in pools:
-            pools[key] = candidates(*pairs[i], edits.get(str(i)), expand=expand)
+            pools[key] = propose(*pairs[i], edits.get(str(i)), expand=expand)
+            if use_model:
+                rerank(pools[key], reference_tips[i], *pairs[i])
         return pools[key]
 
     def solve(allow_expansion):
@@ -466,7 +487,10 @@ def joint_plan(evidences, edits=None, excluded=None, pools=None, diagnostic=None
                     preceding += 1
                 if best is not None:
                     (expanded, cost), path, _ = best
-                    next_states.append(((expanded+candidate['expanded'], cost+candidate['cost']),
+                    # A different partner cannot repair missing original beat evidence.
+                    repeat = any((side, candidate[side+'_cue'], candidate[side+'_end']) in
+                                 (failed_windows or {}).get(i, ()) for side in 'ab')
+                    next_states.append(((expanded+candidate['expanded'], cost+candidate['cost']+int(repeat)),
                                         (*path, candidate), candidate['b_end']))
             if not next_states:
                 return None, i
@@ -476,9 +500,25 @@ def joint_plan(evidences, edits=None, excluded=None, pools=None, diagnostic=None
     joins, failure = solve(False)
     if joins is None:
         joins, failure = solve(True)
+    if joins is None and engine in ('v2', 'v2-stems'):
+        requested = edits.get(str(failure), {}).get('technique')
+        if requested:
+            from .techniques import LIBRARY
+            label, hint = LIBRARY[requested]
+            raise ValueError(f'Transition {failure+1} has no safe placement for {label}. {hint} Check cues and vocal gaps.')
+        raise ValueError(f'Transition {failure+1} has no remaining continuous V2 placement. Check vocal gaps, beat grids and cue positions.')
     if joins is None:
         raise ValueError(f'Transition {failure+1} needs grid/cue correction; no continuous beatmatched placement')
     joins = deepcopy(list(joins))
+    if engine in ('v2', 'v2-stems'):
+        from .techniques import perform
+        history = []
+        for i, join in enumerate(joins):
+            if 'technique_options' in join:
+                edit = edits.get(str(i), {})
+                perform(join, edit.get('technique'), edit.get('automation'), tuple(history))
+            if join.get('technique'):
+                history.append(join['technique']['applied'])
     tracks = []; cursor = 0.
     for i, e in enumerate(evidences):
         previous = joins[i-1] if i else None
@@ -502,6 +542,12 @@ def joint_plan(evidences, edits=None, excluded=None, pools=None, diagnostic=None
     result = {'version': VERSION, 'weights_version': WEIGHT_VERSION, 'weights': WEIGHTS,
               'tracks': tracks, 'joins': joins, 'duration': tracks[-1]['start']+tracks[-1]['duration'],
               'evidence_ids': [e['id'] for e in evidences], 'validation': {'status': 'pending'}}
+    if engine in ('v2', 'v2-stems'):
+        result.update(engine=engine, version='playlist-v2-3', weights_version='phrase-2', weights=v2_weights)
+    if reference_tips is not None:
+        result['weights'] = {**result['weights'], 'reference': WEIGHT}
+        result['weights_version'] += '-reference-1'
+        result['reference_tips'] = reference_tips
     validate_plan(result)
     result['id'] = digest(result)
     return result
@@ -521,18 +567,3 @@ def validate_plan(plan):
                 raise ValueError('Beat maps disagree across the handoff')
     return plan
 
-
-def smart_order(evidences):
-    remaining = list(range(1, len(evidences))); order = [0]
-    while remaining:
-        a = evidences[order[-1]]
-        def initial_score(i):
-            b = evidences[i]
-            harmonic = .04 if a.get('key') != b.get('key') else 0.
-            return abs(math.log(a['bpm']/b['bpm'])) + harmonic
-        def score(i):
-            options = candidates(a, evidences[i])
-            return options[0]['cost'] + initial_score(i) if options else 1e6 + initial_score(i)
-        shortlist = sorted(remaining, key=initial_score)[:6]
-        chosen = min(shortlist, key=score); remaining.remove(chosen); order.append(chosen)
-    return order
